@@ -680,26 +680,16 @@
 
     function exitLiveDemo(){
       if(!liveDemoActive)return;
-      // Turning demo mode off deliberately clears the preview and returns to a blank workspace.
-      // This blank state is saved so sample values do not reappear after refresh or sign-in.
-      state=createEmptyState({email:currentUserEmail});
+      // Restore the student's own workspace. Demo data is temporary and never overwrites manual records.
+      state=liveDemoOriginalState || createEmptyState({email:currentUserEmail});
       liveDemoOriginalState=null; liveDemoActive=false;
       try { localStorage.setItem(userDataKey(currentUserEmail), JSON.stringify(state)); } catch (_) {}
-      clearTimeout(cloudSaveTimer);
-      if (currentUserId) {
-        const emptySnapshot=JSON.parse(JSON.stringify(state));
-        supabaseClient.from('user_workspaces').upsert({
-          user_id:currentUserId, workspace:emptySnapshot, updated_at:new Date().toISOString()
-        }, {onConflict:'user_id'}).then(({error})=>{
-          if(error) console.error('Could not save the blank workspace:',error);
-        });
-      }
       document.getElementById('liveDemoToggleLabel').textContent='Demo Data';
       document.getElementById('liveDemoToggleBtn').classList.remove('bg-amber-600','hover:bg-amber-700');
       document.getElementById('liveDemoToggleBtn').classList.add('bg-indigo-600','hover:bg-indigo-700');
       document.getElementById('liveDemoBanner')?.classList.add('hidden');
       updateSidebarProfile(); updateTopStreakPill(); switchTab('dashboard'); lucide.createIcons();
-      showToast('Demo data cleared. Your workspace is now empty.');
+      showToast('Demo preview closed. Your own workspace is restored.');
     }
 
     // =========================================================================
