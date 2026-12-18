@@ -286,6 +286,8 @@
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button id="liveDemoBtn" onclick="generateLiveDemo()" title="Generate a fresh set of sample values across every module" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-900 hover:bg-indigo-100 transition"><i data-lucide="sparkles" class="w-4 h-4"></i><span>Live Demo</span></button>
+          <button id="exitLiveDemoBtn" onclick="exitLiveDemo()" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300"><i data-lucide="rotate-ccw" class="w-4 h-4"></i><span>Exit Demo</span></button>
           <!-- Top Bar Streak Pill -->
           <button onclick="switchTab('streaks-badges')" title="View Streaks & Badges" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900/60 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition">
             <span>🔥</span>
@@ -317,6 +319,7 @@
         </div>
       </header>
 
+      <div id="liveDemoBanner" class="hidden mx-4 mt-3 lg:mx-6 px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:border-amber-900 dark:text-amber-200 text-xs"><strong>LIVE DEMO MODE</strong> — Fresh generated sample values. These temporary values are not saved to your account. <button onclick="exitLiveDemo()" class="ml-2 underline font-semibold">Return to my data</button></div>
       <!-- Scrollable View Container -->
       <main id="mainContent" class="flex-1 overflow-y-auto p-4 lg:p-6"></main>
     </div>
@@ -377,6 +380,8 @@
     let plannerFilters = { day: '', status: 'All' };
     let reportWeekOffset = 0; // 0 = current 7 days ending today, -1 = previous week, etc.
     let charts = {};
+    let liveDemoActive = false;
+    let liveDemoOriginalState = null;
 
     function createEmptyState(profileSeed = {}) {
       return {
@@ -476,7 +481,7 @@
     }
 
     async function persistCloudWorkspace() {
-      if (!currentUserId || !state) return;
+      if (liveDemoActive || !currentUserId || !state) return;
       const snapshot = JSON.parse(JSON.stringify(state));
       const { error } = await supabaseClient.from('user_workspaces').upsert({
         user_id: currentUserId, workspace: snapshot, updated_at: new Date().toISOString()
@@ -489,6 +494,7 @@
 
     function saveState() {
       if (!currentUserEmail || !state) return;
+      if (liveDemoActive) { updateSidebarProfile(); updateTopStreakPill(); return; }
       try { localStorage.setItem(userDataKey(currentUserEmail), JSON.stringify(state)); }
       catch (e) { showToast('Local cache is full.'); }
       updateSidebarProfile();
@@ -601,6 +607,49 @@
 
     function uid(prefix) {
       return prefix + '_' + Math.random().toString(36).slice(2, 9);
+    }
+
+    // =========================================================================
+    // LIVE DEMO: fresh randomized sample workspace, isolated from real student data.
+    // =========================================================================
+    function demoInt(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+    function demoPick(items){ return items[demoInt(0,items.length-1)]; }
+    function generateLiveDemo(){
+      if(!state) return;
+      if(!liveDemoActive) liveDemoOriginalState=JSON.parse(JSON.stringify(state));
+      const today=todayISO(), ago=n=>addDaysISO(today,-n);
+      const d=createEmptyState({name:'Sample Student',email:'sample.demo@placetrack360.example'});
+      d.profile.college=demoPick(['Demo Institute of Technology','Northstar Engineering College','City College of Engineering','Innovation Technical University']);
+      d.profile.branch=demoPick(['Computer Science','Information Technology','AI & Data Science']);
+      d.profile.batch=String(demoInt(2025,2027)); d.profile.cgpa=(demoInt(68,96)/10).toFixed(1);
+      d.profile.targetRole=demoPick(['Software Engineer','Full Stack Developer','Data Analyst','Backend Developer']);
+      const topics=TOPICS;
+      const problemNames=['Two Sum','Valid Parentheses','Binary Search','Merge Intervals','Longest Substring','Number of Islands','Coin Change','Reverse Linked List','Product of Array Except Self','Course Schedule','Climbing Stairs','Kth Largest Element','Word Search','LRU Cache','Trapping Rain Water','Subsets','Maximum Subarray','Rotate Image','Jump Game','Graph Valid Tree'];
+      const count=demoInt(12,24);
+      d.dsa=Array.from({length:count},(_,i)=>{const diff=demoPick(['Easy','Easy','Medium','Medium','Hard']);return{id:'live_d_'+i,title:demoPick(problemNames)+(i>=problemNames.length?' '+(i+1):''),topic:demoPick(topics),difficulty:diff,status:demoPick(['Solved','Solved','Solved','Attempted','To-Do']),platform:demoPick(['LeetCode','GeeksforGeeks','CodeStudio']),link:'',notes:'Generated illustrative demo record',date:ago(demoInt(0,45))};});
+      const projectNames=['Campus Placement Portal','Smart Attendance System','Personal Finance Tracker','Study Planner','Weather Dashboard','Library Management System','Task Management App','Student Result Analyzer'];
+      d.projects=Array.from({length:demoInt(2,6)},(_,i)=>({id:'live_p_'+i,title:demoPick(projectNames)+' '+(i+1),status:demoPick(['Completed','Completed','In Progress','Planned']),techStack:demoPick([['HTML','CSS','JavaScript'],['Node.js','Express','SQLite'],['React','API'],['Python','Flask','SQL']]),githubUrl:'',liveUrl:'',description:'Illustrative sample project generated for the live demo.'}));
+      d.skills=['Java','Python','SQL','DBMS','Operating Systems','Computer Networks','JavaScript','React','Node.js','Data Structures'].sort(()=>Math.random()-.5).slice(0,demoInt(5,8)).map((name,i)=>({id:'live_s_'+i,name,proficiency:demoInt(42,98)}));
+      d.interviews=Array.from({length:demoInt(2,5)},(_,i)=>({id:'live_i_'+i,date:ago(demoInt(0,40)),type:demoPick(['Technical','HR','System Design','Coding']),company:demoPick(['Practice Interview','Peer Mock Session','Campus Placement Mock']),score:demoInt(48,96),feedback:demoPick(['Good communication and structured answers.','Strong fundamentals; improve time management.','Good problem-solving approach.','Needs more practice with explaining trade-offs.']),improvements:demoPick(['Revise core CS concepts.','Practise explaining complexity.','Improve confidence and clarity.','Solve more timed coding questions.'])}));
+      d.aptitude=Array.from({length:demoInt(3,6)},(_,i)=>{const total=demoPick([20,25,30]);const score=demoInt(Math.floor(total*.45),total);return{id:'live_a_'+i,category:demoPick(APTITUDE_CATEGORIES),date:ago(demoInt(0,35)),score,total,accuracy:Math.round(score/total*100),timeTaken:demoInt(15,45)+' mins'};});
+      d.goals=Array.from({length:demoInt(3,6)},(_,i)=>({id:'live_g_'+i,title:demoPick(['Complete DSA revision','Revise DBMS and OS','Build portfolio project','Practise aptitude daily','Attend mock interview','Update resume']),category:demoPick(['DSA','Core CS','Projects','Aptitude']),priority:demoPick(['High','Medium','Low']),targetDate:ago(-demoInt(2,20)),completed:Math.random()>.45,completedDate:ago(demoInt(0,12))}));
+      d.studyPlanner=Array.from({length:demoInt(4,8)},(_,i)=>({id:'live_sp_'+i,title:demoPick(['Array problem practice','Revise normalization','Operating systems notes','Aptitude practice set','Project development','Mock interview preparation']),subject:demoPick(STUDY_SUBJECTS),priority:demoPick(['High','Medium','Low']),date:ago(demoInt(0,5)),duration:demoPick([30,45,60,90]),status:demoPick(['Completed','Pending','Completed']),timeSlot:demoPick(['Morning','Afternoon','Evening'])}));
+      state=d; liveDemoActive=true;
+      document.getElementById('liveDemoBtn')?.classList.add('hidden');
+      document.getElementById('exitLiveDemoBtn')?.classList.remove('hidden');
+      document.getElementById('liveDemoBanner')?.classList.remove('hidden');
+      updateSidebarProfile(); updateTopStreakPill(); switchTab('dashboard'); lucide.createIcons();
+      showToast('Fresh live demo generated across all modules.');
+    }
+    function exitLiveDemo(){
+      if(!liveDemoActive)return;
+      state=liveDemoOriginalState||createEmptyState({email:currentUserEmail});
+      liveDemoOriginalState=null; liveDemoActive=false;
+      document.getElementById('liveDemoBtn')?.classList.remove('hidden');
+      document.getElementById('exitLiveDemoBtn')?.classList.add('hidden');
+      document.getElementById('liveDemoBanner')?.classList.add('hidden');
+      updateSidebarProfile(); updateTopStreakPill(); switchTab('dashboard'); lucide.createIcons();
+      showToast('Your saved student data has been restored.');
     }
 
     // =========================================================================
