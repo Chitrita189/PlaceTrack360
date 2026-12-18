@@ -1,30 +1,57 @@
 # PlaceTrack360
 
-Placement preparation and progress tracking workspace. The existing single-page interface is retained, with Supabase authentication and cloud workspace persistence added.
+A placement-preparation and progress-tracking workspace for students.
 
-## Stack
-- HTML, Tailwind CSS CDN and vanilla JavaScript
-- Supabase Auth for account registration and login
-- Supabase PostgreSQL JSONB workspace storage
-- Row Level Security (RLS) so each user can access only their own workspace
+## Features
+- Dashboard and placement-readiness analytics
+- DSA problem and topic-wise progress tracking
+- Study planner and personal goals
+- Technical projects and skills
+- Mock interview and aptitude tracking
+- Student profile
+- Supabase email/password authentication
+- Per-user cloud workspace persistence in PostgreSQL
 
-## Supabase setup
-1. Open the Supabase project dashboard.
-2. Open **SQL Editor**, create a new query, paste `supabase/schema.sql`, and run it.
-3. Confirm `user_workspaces` exists and RLS is enabled.
-4. Confirm Email is enabled under **Authentication → Providers**.
-5. If email confirmation is enabled, new users must confirm their email before logging in.
+## Technology
+- HTML, Tailwind CSS CDN, vanilla JavaScript
+- Supabase Auth
+- Supabase PostgreSQL (JSONB)
+- PostgreSQL Row Level Security (RLS)
+- Vercel static hosting
 
-The browser config is in `supabase-config.js`. It contains only the project URL and publishable key. Never put a Supabase Secret key or `service_role` key in this repository or browser code.
+## Repository structure
+```
+PlaceTrack360/
+├── index.html
+├── supabase-config.js
+├── supabase/
+│   └── schema.sql
+├── vercel.json
+└── README.md
+```
+
+## Supabase configuration
+The Supabase project URL and publishable key are configured in `supabase-config.js`. A publishable key is designed for browser use; database access is restricted by RLS. Never add a Supabase Secret key or `service_role` key to frontend code or GitHub.
+
+The database table and RLS policies are defined in `supabase/schema.sql`.
+
+1. In Supabase, open **Authentication → Providers → Email** and ensure Email authentication is enabled.
+2. Under **Authentication → URL Configuration**, set the production website as the Site URL after deployment.
+3. Add the production website URL to the allowed Redirect URLs.
+4. Keep email confirmation enabled if you want users to verify their email addresses.
 
 ## Run locally
-Serve `index.html` over HTTP (for example, with VS Code Live Server). Avoid opening it as a `file://` URL.
+Serve the repository root with VS Code Live Server or another static HTTP server. Do not open `index.html` using a `file://` URL.
 
-## Deploy on Vercel
-1. Import `Chitrita189/PlaceTrack360` from GitHub into Vercel.
-2. Select branch `full-stack-integration` for the initial preview.
-3. Choose **Other** as the framework preset; leave build and output commands empty.
-4. Deploy. Add the deployed domain to Supabase **Authentication → URL Configuration → Redirect URLs** if using confirmation or recovery links.
+## Deploy
+1. Sign in to Vercel using GitHub and import `Chitrita189/PlaceTrack360`.
+2. Select branch `full-stack-integration` for this deployment.
+3. Use the **Other** framework preset. No build command is required; the output is the repository root.
+4. Deploy the project.
+5. Copy the generated production URL into the **Live Website** section below and set that URL in Supabase Authentication URL Configuration.
 
-## Data migration
-After sign-in, the app loads the user's cloud workspace. If none exists, it migrates that email's existing local browser workspace once and uploads it. A local cache remains for convenience; Supabase is the shared source of truth across browsers and devices. Passwords are handled by Supabase Auth and are not stored by this app in local storage.
+## Live Website
+**Deployment pending:** [Add the Vercel production URL here after deployment.]
+
+## Data persistence
+After a user signs in, the application loads their workspace from Supabase. When a workspace does not yet exist, it attempts a one-time import from that email's legacy local browser data, then saves the workspace to Supabase. Changes are also cached locally for convenience and synchronized to the cloud. Passwords are managed by Supabase Auth and are not stored by the application in local storage.
