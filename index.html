@@ -1,0 +1,2848 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PlaceTrack360 – Placement Preparation & Progress Tracking</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Supabase client and app libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./supabase-config.js"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.55); }
+    .fade-in { animation: fadeIn 0.25s ease-in-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .nav-item.active {
+      background: linear-gradient(135deg, rgba(79,70,229,0.12), rgba(16,185,129,0.08));
+      color: #4f46e5;
+      font-weight: 600;
+    }
+    .dark .nav-item.active {
+      background: linear-gradient(135deg, rgba(99,102,241,0.22), rgba(16,185,129,0.12));
+      color: #818cf8;
+    }
+    @media print {
+      #sidebar, header, #toast, #modalOverlay, .no-print { display: none !important; }
+      #appView, #mainContent { display: block !important; overflow: visible !important; height: auto !important; padding: 0 !important; }
+      body { background: #fff !important; color: #000 !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased transition-colors duration-200">
+
+  <!-- ======================================================================= -->
+  <!-- AUTHENTICATION GATE (LOGIN & REGISTRATION)                              -->
+  <!-- ======================================================================= -->
+  <div id="authView" class="min-h-screen flex flex-col items-center justify-center p-4 relative overflow-hidden bg-gradient-to-br from-slate-50 via-indigo-50/40 to-emerald-50/40 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/30">
+    <!-- Top Right Theme Toggle on Auth Screen -->
+    <button onclick="toggleTheme()" title="Toggle Dark/Light Mode" class="absolute top-4 right-4 p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+      <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+      <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+    </button>
+
+    <!-- Brand Header -->
+    <div class="flex flex-col items-center text-center mb-6 fade-in">
+      <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-emerald-500 flex items-center justify-center text-white font-extrabold text-2xl shadow-md mb-3">
+        D
+      </div>
+      <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">Placement Hub</h1>
+      <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
+        Your private, clean-slate workspace for campus placement preparation.
+      </p>
+    </div>
+
+    <!-- Auth Card -->
+    <div class="w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden fade-in">
+      <!-- Tab Switcher -->
+      <div class="grid grid-cols-2 p-1.5 bg-slate-100 dark:bg-slate-800/70 m-4 rounded-xl">
+        <button id="authTabLogin" onclick="switchAuthTab('login')" class="py-2 rounded-lg text-sm font-semibold transition bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm">
+          Login
+        </button>
+        <button id="authTabRegister" onclick="switchAuthTab('register')" class="py-2 rounded-lg text-sm font-semibold transition text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
+          Register
+        </button>
+      </div>
+
+      <!-- Inline Auth Error Banner -->
+      <div id="authError" class="hidden mx-5 mb-3 px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center gap-2">
+        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+        <span id="authErrorText"></span>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm" onsubmit="handleLogin(event)" class="px-5 pb-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold mb-1.5">Email Address</label>
+          <div class="relative">
+            <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input name="email" type="email" required placeholder="you@college.edu" class="w-full pl-9 pr-3 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1.5">Password</label>
+          <div class="relative">
+            <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="loginPassword" name="password" type="password" required placeholder="Enter your password" class="w-full pl-9 pr-10 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" onclick="togglePasswordVisibility('loginPassword', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-500 hover:from-indigo-700 hover:to-emerald-600 text-white text-sm font-semibold shadow-sm transition">
+          Sign In to Dashboard
+        </button>
+        <p class="text-center text-xs text-slate-500 dark:text-slate-400">
+          Don't have an account?
+          <button type="button" onclick="switchAuthTab('register')" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Register here</button>
+        </p>
+      </form>
+
+      <!-- Register Form -->
+      <form id="registerForm" onsubmit="handleRegister(event)" class="hidden px-5 pb-6 space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold mb-1">Full Name *</label>
+          <input name="name" type="text" required placeholder="e.g., G. Aparna" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Email Address *</label>
+          <input name="email" type="email" required placeholder="you@college.edu" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Password * (min 6)</label>
+            <input name="password" type="password" required minlength="6" placeholder="••••••" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Confirm Password *</label>
+            <input name="confirmPassword" type="password" required minlength="6" placeholder="••••••" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">College / Institution <span class="text-slate-400 font-normal">(optional)</span></label>
+          <input name="college" type="text" placeholder="Enter your college name" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Branch / Dept <span class="text-slate-400 font-normal">(optional)</span></label>
+            <input name="branch" type="text" placeholder="e.g., B.E. CSE" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Batch / Year <span class="text-slate-400 font-normal">(optional)</span></label>
+            <input name="batch" type="text" placeholder="e.g., 2027" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+        <button type="submit" class="w-full py-2.5 mt-1 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-500 hover:from-indigo-700 hover:to-emerald-600 text-white text-sm font-semibold shadow-sm transition">
+          Create My Private Workspace
+        </button>
+        <p class="text-center text-xs text-slate-500 dark:text-slate-400">
+          Already registered?
+          <button type="button" onclick="switchAuthTab('login')" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Login here</button>
+        </p>
+      </form>
+    </div>
+
+    <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-5 text-center">
+      Multi-user private storage • Each account keeps its own isolated data in this browser.
+    </p>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MAIN APPLICATION SHELL (SHOWN AFTER LOGIN)                              -->
+  <!-- ======================================================================= -->
+  <div id="appView" class="hidden flex h-screen overflow-hidden">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="fixed inset-0 z-30 bg-slate-900/50 hidden lg:hidden" onclick="toggleSidebar(false)"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <!-- Brand Header -->
+      <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-500 flex items-center justify-center text-white font-extrabold text-lg shadow-sm">
+            D
+          </div>
+          <div>
+            <div class="font-bold text-sm tracking-tight leading-none">Placement Hub</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Personal Prep Tracker</div>
+          </div>
+        </div>
+        <button class="lg:hidden p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" onclick="toggleSidebar(false)">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <div class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Overview</div>
+        <button data-tab="dashboard" class="nav-item active w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>Dashboard & Analytics</span>
+        </button>
+        <button data-tab="weekly-report" class="nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="file-bar-chart" class="w-4 h-4"></i>
+          <span>Weekly Reporter</span>
+        </button>
+        <button data-tab="strengths-weaknesses" class="nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="scale" class="w-4 h-4"></i>
+          <span>Weak & Strong Areas</span>
+        </button>
+        <button data-tab="streaks-badges" class="nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="flame" class="w-4 h-4"></i>
+          <span>Streaks & Badges</span>
+        </button>
+
+        <div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Trackers</div>
+        <button data-tab="study-planner" class="nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="calendar-check-2" class="w-4 h-4"></i>
+          <span>Study Planner</span>
+        </button>
+        <button data-tab="dsa" class="nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="code-2" class="w-4 h-4"></i>
+          <span>DSA Problem Tracker</span>
+        </button>
+        <button data-tab="topics" class="nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>Topic-wise Progress</span>
+        </button>
+        <button data-tab="projects" class="nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="folder-kanban" class="w-4 h-4"></i>
+          <span>Projects & Skills</span>
+        </button>
+        <button data-tab="interviews" class="nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="mic" class="w-4 h-4"></i>
+          <span>Mock Interviews</span>
+        </button>
+        <button data-tab="aptitude" class="nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="brain" class="w-4 h-4"></i>
+          <span>Aptitude Tracker</span>
+        </button>
+        <button data-tab="goals" class="nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="target" class="w-4 h-4"></i>
+          <span>Personal Goals</span>
+        </button>
+
+        <div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Account</div>
+        <button data-tab="profile" class="nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="user-circle" class="w-4 h-4"></i>
+          <span>Student Profile</span>
+        </button>
+      </nav>
+
+      <!-- Sidebar Footer: Student Quick Card & Logout -->
+      <div class="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+        <button onclick="switchTab('profile')" class="w-full text-left p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center gap-2.5">
+          <div id="sidebarAvatar" class="w-9 h-9 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0">?</div>
+          <div class="min-w-0">
+            <div id="sidebarStudentName" class="text-xs font-semibold truncate">Student</div>
+            <div id="sidebarStudentMeta" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">email@college.edu</div>
+          </div>
+        </button>
+        <button onclick="logout()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          <span>Logout</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <!-- Top Header -->
+      <header class="h-16 bg-white/80 dark:bg-slate-900/80 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button class="lg:hidden p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800" onclick="toggleSidebar(true)">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div class="min-w-0">
+            <h1 id="pageTitle" class="text-sm sm:text-base lg:text-lg font-bold tracking-tight truncate">Dashboard & Progress Analytics</h1>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Private account workspace • Stored securely in this browser</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <!-- Top Bar Streak Pill -->
+          <button onclick="switchTab('streaks-badges')" title="View Streaks & Badges" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900/60 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition">
+            <span>🔥</span>
+            <span id="topStreakCount">0</span>
+            <span class="hidden sm:inline">day streak</span>
+          </button>
+
+          <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" onchange="importDataJSON(event)" />
+          <button onclick="document.getElementById('importFileInput').click()" title="Import Backup JSON" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            <span class="hidden md:inline">Import</span>
+          </button>
+          <button onclick="exportDataJSON()" title="Export Backup JSON" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span class="hidden md:inline">Export</span>
+          </button>
+          <button onclick="openClearModal()" title="Clear All My Data" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Clear</span>
+          </button>
+          <button onclick="toggleTheme()" title="Toggle Dark/Light Mode" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+            <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+            <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+          </button>
+          <button onclick="logout()" title="Logout" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 text-xs font-semibold inline-flex items-center gap-1.5 transition">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+            <span class="hidden xl:inline">Logout</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable View Container -->
+      <main id="mainContent" class="flex-1 overflow-y-auto p-4 lg:p-6"></main>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-sm font-medium shadow-lg flex items-center gap-2 fade-in">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 dark:text-emerald-600"></i>
+    <span id="toastMsg">Saved!</span>
+  </div>
+
+  <!-- Generic Modal Container -->
+  <div id="modalOverlay" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="modalBox" class="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden fade-in max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="modalTitle" class="font-bold text-base">Modal</h3>
+        <button onclick="closeModal()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="modalBody" class="p-5 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STORAGE KEYS & CONSTANTS (MULTI-USER CLEAN SLATE v4)
+    // =========================================================================
+    const USERS_KEY = 'placement_tracker_users_v4';
+    const SESSION_KEY = 'placement_tracker_session_v4';
+    const DATA_PREFIX = 'placement_tracker_data_v4_';
+    const THEME_KEY = 'd_theme_v4';
+    const supabaseClient = window.supabase.createClient(
+      window.PLACETRACK_SUPABASE_CONFIG.url,
+      window.PLACETRACK_SUPABASE_CONFIG.publishableKey
+    );
+
+    const TOPICS = [
+      'Arrays',
+      'Strings',
+      'Linked Lists',
+      'Trees',
+      'Graphs',
+      'DP',
+      'Greedy',
+      'Backtracking',
+      'Sorting/Searching',
+      'Stacks/Queues'
+    ];
+    const APTITUDE_CATEGORIES = ['Quant', 'Logical', 'Verbal', 'Mixed'];
+    const STUDY_SUBJECTS = ['DSA', 'Aptitude', 'Projects', 'Mock Prep', 'Core CS', 'Resume/HR'];
+
+    let currentUserEmail = null;
+    let state = null;
+    let currentTab = 'dashboard';
+    let dsaFilters = { search: '', topic: 'All', difficulty: 'All', status: 'All' };
+    let plannerFilters = { day: '', status: 'All' };
+    let reportWeekOffset = 0; // 0 = current 7 days ending today, -1 = previous week, etc.
+    let charts = {};
+
+    function createEmptyState(profileSeed = {}) {
+      return {
+        profile: {
+          name: profileSeed.name || '',
+          email: profileSeed.email || '',
+          phone: '',
+          college: profileSeed.college || '',
+          branch: profileSeed.branch || '',
+          batch: profileSeed.batch || '',
+          cgpa: '',
+          targetRole: '',
+          githubUrl: '',
+          linkedinUrl: '',
+          resumeLink: '',
+          bio: ''
+        },
+        dsa: [],
+        projects: [],
+        skills: [],
+        interviews: [],
+        aptitude: [],
+        goals: [],
+        studyPlanner: []
+      };
+    }
+
+    // =========================================================================
+    // DATE UTILITIES
+    // =========================================================================
+    function toLocalISO(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function todayISO() {
+      return toLocalISO(new Date());
+    }
+
+    function addDaysISO(iso, delta) {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      dt.setDate(dt.getDate() + delta);
+      return toLocalISO(dt);
+    }
+
+    function formatShortDate(iso) {
+      if (!iso) return '';
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    function getDayName(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      return dt.toLocaleDateString('en-US', { weekday: 'short' });
+    }
+
+    // =========================================================================
+    // AUTHENTICATION HELPERS
+    // =========================================================================
+    let currentUserId = null;
+    let saveTimer = null;
+    let pendingSave = Promise.resolve();
+
+    function userDataKey(email) {
+      return DATA_PREFIX + String(email || '').toLowerCase();
+    }
+
+    function loadLocalUserState(email) {
+      try {
+        const raw = localStorage.getItem(userDataKey(email));
+        if (!raw) return createEmptyState({ email });
+        const parsed = JSON.parse(raw);
+        const empty = createEmptyState({ email });
+        return {
+          ...empty,
+          ...parsed,
+          profile: { ...empty.profile, ...(parsed.profile || {}), email },
+          studyPlanner: Array.isArray(parsed.studyPlanner) ? parsed.studyPlanner : []
+        };
+      } catch (e) {
+        console.warn('Could not read the legacy local workspace.', e);
+        return createEmptyState({ email });
+      }
+    }
+
+    async function loadUserState(user) {
+      const email = user.email || '';
+      const localState = loadLocalUserState(email);
+      const { data, error } = await supabaseClient
+        .from('user_workspaces')
+        .select('workspace')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (error) throw error;
+      if (data && data.workspace) {
+        const cloud = data.workspace;
+        const empty = createEmptyState({
+          name: user.user_metadata?.name || '',
+          email,
+          college: user.user_metadata?.college || '',
+          branch: user.user_metadata?.branch || '',
+          batch: user.user_metadata?.batch || ''
+        });
+        const merged = {
+          ...empty,
+          ...cloud,
+          profile: { ...empty.profile, ...(cloud.profile || {}), email },
+          studyPlanner: Array.isArray(cloud.studyPlanner) ? cloud.studyPlanner : []
+        };
+        localStorage.setItem(userDataKey(email), JSON.stringify(merged));
+        return merged;
+      }
+
+      // One-time migration: if this browser has an older local workspace, copy it to the cloud.
+      const migrated = {
+        ...localState,
+        profile: {
+          ...localState.profile,
+          name: localState.profile.name || user.user_metadata?.name || '',
+          email,
+          college: localState.profile.college || user.user_metadata?.college || '',
+          branch: localState.profile.branch || user.user_metadata?.branch || '',
+          batch: localState.profile.batch || user.user_metadata?.batch || ''
+        }
+      };
+      const { error: insertError } = await supabaseClient
+        .from('user_workspaces')
+        .upsert({ user_id: user.id, workspace: migrated, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+      if (insertError) throw insertError;
+      localStorage.setItem(userDataKey(email), JSON.stringify(migrated));
+      return migrated;
+    }
+
+    async function persistStateNow(snapshot) {
+      if (!currentUserId || !snapshot) return;
+      const { error } = await supabaseClient
+        .from('user_workspaces')
+        .upsert({
+          user_id: currentUserId,
+          workspace: snapshot,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
+      if (error) {
+        console.error('Cloud save failed:', error);
+        showToast('Cloud sync failed. Check your connection and try again.');
+        throw error;
+      }
+    }
+
+    function saveState() {
+      if (!currentUserEmail || !state) return;
+      try {
+        localStorage.setItem(userDataKey(currentUserEmail), JSON.stringify(state));
+        updateSidebarProfile();
+        updateTopStreakPill();
+        if (saveTimer) clearTimeout(saveTimer);
+        const snapshot = JSON.parse(JSON.stringify(state));
+        saveTimer = setTimeout(() => {
+          pendingSave = pendingSave.then(() => persistStateNow(snapshot)).catch(err => {
+            console.error('Workspace sync error:', err);
+          });
+        }, 500);
+      } catch (e) {
+        console.error(e);
+        showToast('Could not save your changes locally.');
+      }
+    }
+
+    function switchAuthTab(tab) {
+      hideAuthError();
+      const isLogin = tab === 'login';
+      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+      document.getElementById('registerForm').classList.toggle('hidden', isLogin);
+
+      const loginBtn = document.getElementById('authTabLogin');
+      const regBtn = document.getElementById('authTabRegister');
+      const activeCls = ['bg-white', 'dark:bg-slate-900', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-sm'];
+      const inactiveCls = ['text-slate-500', 'dark:text-slate-400'];
+
+      if (isLogin) {
+        loginBtn.classList.add(...activeCls); loginBtn.classList.remove(...inactiveCls);
+        regBtn.classList.remove(...activeCls); regBtn.classList.add(...inactiveCls);
+      } else {
+        regBtn.classList.add(...activeCls); regBtn.classList.remove(...inactiveCls);
+        loginBtn.classList.remove(...activeCls); loginBtn.classList.add(...inactiveCls);
+      }
+      lucide.createIcons();
+    }
+
+    function showAuthError(msg) {
+      const box = document.getElementById('authError');
+      document.getElementById('authErrorText').textContent = msg;
+      box.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function hideAuthError() {
+      document.getElementById('authError').classList.add('hidden');
+    }
+
+    function togglePasswordVisibility(inputId, btn) {
+      const input = document.getElementById(inputId);
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      btn.innerHTML = `<i data-lucide="${isHidden ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+      lucide.createIcons();
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      hideAuthError();
+      const fd = new FormData(e.target);
+      const name = (fd.get('name') || '').trim();
+      const email = (fd.get('email') || '').trim().toLowerCase();
+      const password = fd.get('password') || '';
+      const confirmPassword = fd.get('confirmPassword') || '';
+      const college = (fd.get('college') || '').trim();
+      const branch = (fd.get('branch') || '').trim();
+      const batch = (fd.get('batch') || '').trim();
+
+      if (!name || !email || !password) return showAuthError('Please fill in all required fields.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showAuthError('Please enter a valid email address.');
+      if (password.length < 8) return showAuthError('Password must be at least 8 characters long.');
+      if (password !== confirmPassword) return showAuthError('Passwords do not match.');
+
+      const { data, error } = await supabaseClient.auth.signUp({
+        email,
+        password,
+        options: { data: { name, college, branch, batch } }
+      });
+      if (error) return showAuthError(error.message);
+      e.target.reset();
+      if (data.session && data.user) {
+        await enterApp(data.user);
+        showToast(`Welcome, ${name}! Your cloud workspace is ready.`);
+      } else {
+        showAuthError('Registration successful. Check your email to confirm your account, then log in.');
+        switchAuthTab('login');
+      }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      hideAuthError();
+      const fd = new FormData(e.target);
+      const email = (fd.get('email') || '').trim().toLowerCase();
+      const password = fd.get('password') || '';
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) return showAuthError('Unable to sign in: ' + error.message);
+      e.target.reset();
+      try {
+        await enterApp(data.user);
+        showToast(`Welcome back, ${data.user.user_metadata?.name || email}!`);
+      } catch (loadError) {
+        console.error(loadError);
+        showAuthError('Signed in, but your workspace could not be loaded. Check the database setup and try again.');
+      }
+    }
+
+    async function enterApp(user) {
+      currentUserId = user.id;
+      currentUserEmail = (user.email || '').toLowerCase();
+      state = await loadUserState(user);
+      document.getElementById('authView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+      updateSidebarProfile();
+      updateTopStreakPill();
+      switchTab('dashboard');
+    }
+
+    async function logout() {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        try { await persistStateNow(state); } catch (e) { console.error(e); }
+      }
+      await pendingSave;
+      destroyCharts();
+      const { error } = await supabaseClient.auth.signOut();
+      if (error) console.error('Sign out error:', error);
+      currentUserEmail = null;
+      currentUserId = null;
+      state = null;
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('authView').classList.remove('hidden');
+      switchAuthTab('login');
+      showToast('Logged out. Your cloud workspace is saved.');
+    }
+
+    function uid(prefix) {
+      return prefix + '_' + Math.random().toString(36).slice(2, 9);
+    }
+
+    // =========================================================================
+    // THEME & NAVIGATION
+    // =========================================================================
+    function initTheme() {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'dark') document.documentElement.classList.add('dark');
+      else document.documentElement.classList.remove('dark');
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      localStorage.setItem(THEME_KEY, document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+      if (currentUserEmail && (currentTab === 'dashboard' || currentTab === 'weekly-report')) {
+        renderCurrentTab();
+      }
+      lucide.createIcons();
+    }
+
+    function toggleSidebar(open) {
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebarBackdrop');
+      if (open) {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      const titles = {
+        dashboard: 'Dashboard & Progress Analytics',
+        'weekly-report': 'Weekly Reporter',
+        'study-planner': 'Study Planner',
+        'strengths-weaknesses': 'Weak Area & Strong Area Deduction',
+        'streaks-badges': 'Streaks & Achievement Badges',
+        dsa: 'DSA Problem-Solving Tracker',
+        topics: 'Topic-wise Coding Progress',
+        projects: 'Project & Technical Skill Management',
+        interviews: 'Mock Interview Score Tracking',
+        aptitude: 'Aptitude Performance Tracking',
+        goals: 'Personal Goal Setting',
+        profile: 'Student Profile Management'
+      };
+      document.getElementById('pageTitle').textContent = titles[tab] || 'Dashboard';
+      toggleSidebar(false);
+      renderCurrentTab();
+    }
+
+    function renderCurrentTab() {
+      destroyCharts();
+      switch (currentTab) {
+        case 'dashboard': renderDashboard(); break;
+        case 'weekly-report': renderWeeklyReport(); break;
+        case 'study-planner': renderStudyPlanner(); break;
+        case 'strengths-weaknesses': renderStrengthsWeaknesses(); break;
+        case 'streaks-badges': renderStreaksBadges(); break;
+        case 'dsa': renderDSA(); break;
+        case 'topics': renderTopics(); break;
+        case 'projects': renderProjects(); break;
+        case 'interviews': renderInterviews(); break;
+        case 'aptitude': renderAptitude(); break;
+        case 'goals': renderGoals(); break;
+        case 'profile': renderProfile(); break;
+      }
+      lucide.createIcons();
+    }
+
+    function destroyCharts() {
+      Object.values(charts).forEach(c => { try { c.destroy(); } catch (e) {} });
+      charts = {};
+    }
+
+    function updateSidebarProfile() {
+      if (!state) return;
+      const name = (state.profile.name || '').trim() || 'Student';
+      const initials = name.split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase();
+      document.getElementById('sidebarAvatar').textContent = initials || 'ST';
+      document.getElementById('sidebarStudentName').textContent = name;
+      document.getElementById('sidebarStudentMeta').textContent = state.profile.email || currentUserEmail || '';
+    }
+
+    function updateTopStreakPill() {
+      const el = document.getElementById('topStreakCount');
+      if (!el || !state) return;
+      el.textContent = computeStreaks().currentStreak;
+    }
+
+    // =========================================================================
+    // STREAKS, BADGES & STRENGTH/WEAKNESS ENGINES
+    // =========================================================================
+    function getActivityMap() {
+      const map = {};
+      const add = (iso) => {
+        if (!iso || typeof iso !== 'string') return;
+        const clean = iso.slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return;
+        map[clean] = (map[clean] || 0) + 1;
+      };
+
+      state.dsa.forEach(d => { if (d.status === 'Solved' && d.date) add(d.date); });
+      state.interviews.forEach(i => add(i.date));
+      state.aptitude.forEach(a => add(a.date));
+      state.goals.forEach(g => { if (g.completed && g.completedDate) add(g.completedDate); });
+      (state.studyPlanner || []).forEach(t => { if (t.status === 'Completed' && t.date) add(t.date); });
+      return map;
+    }
+
+    function computeStreaks() {
+      const map = getActivityMap();
+      const activeDates = Object.keys(map).sort();
+      const totalActiveDays = activeDates.length;
+
+      // Longest streak
+      let longestStreak = 0;
+      let running = 0;
+      for (let i = 0; i < activeDates.length; i++) {
+        if (i === 0) {
+          running = 1;
+        } else {
+          const prevNext = addDaysISO(activeDates[i - 1], 1);
+          running = (activeDates[i] === prevNext) ? running + 1 : 1;
+        }
+        if (running > longestStreak) longestStreak = running;
+      }
+
+      // Current streak (consecutive days ending today or yesterday)
+      let currentStreak = 0;
+      const today = todayISO();
+      let cursor = map[today] ? today : (map[addDaysISO(today, -1)] ? addDaysISO(today, -1) : null);
+      while (cursor && map[cursor]) {
+        currentStreak++;
+        cursor = addDaysISO(cursor, -1);
+      }
+
+      return { currentStreak, longestStreak, totalActiveDays, map };
+    }
+
+    function computeBadges() {
+      const streaks = computeStreaks();
+      const dsaSolved = state.dsa.filter(d => d.status === 'Solved').length;
+      const totalDsaLogged = state.dsa.length;
+      const projectsCount = state.projects.length;
+      const interviewsCount = state.interviews.length;
+      const maxAptPct = state.aptitude.length
+        ? Math.max(...state.aptitude.map(a => Math.round((a.score / Math.max(1, a.total)) * 100)))
+        : 0;
+      const completedGoals = state.goals.filter(g => g.completed).length;
+      const completedTasks = (state.studyPlanner || []).filter(t => t.status === 'Completed').length;
+
+      const list = [
+        { id: 'first_step', icon: '🚀', title: 'First Step', desc: 'Log your 1st DSA problem or study task', current: totalDsaLogged + (state.studyPlanner || []).length, target: 1 },
+        { id: 'streak_3', icon: '🔥', title: '3-Day Streak', desc: 'Stay active 3 consecutive days', current: streaks.longestStreak, target: 3 },
+        { id: 'streak_7', icon: '⚡', title: '7-Day Streak', desc: 'Maintain a 7-day study streak', current: streaks.longestStreak, target: 7 },
+        { id: 'streak_30', icon: '👑', title: '30-Day Streak', desc: 'Incredible 30-day consistency', current: streaks.longestStreak, target: 30 },
+        { id: 'dsa_5', icon: '💻', title: 'DSA Starter', desc: 'Solve 5 DSA problems', current: dsaSolved, target: 5 },
+        { id: 'dsa_20', icon: '🧩', title: 'Problem Solver', desc: 'Solve 20 DSA problems', current: dsaSolved, target: 20 },
+        { id: 'dsa_50', icon: '🏆', title: 'DSA Pro', desc: 'Solve 50 DSA problems', current: dsaSolved, target: 50 },
+        { id: 'proj_1', icon: '🛠️', title: 'Project Builder', desc: 'Add your 1st technical project', current: projectsCount, target: 1 },
+        { id: 'mock_3', icon: '🎤', title: 'Interview Ready', desc: 'Complete 3 mock interviews', current: interviewsCount, target: 3 },
+        { id: 'apt_80', icon: '🧠', title: 'Aptitude Ace', desc: 'Score 80%+ in any aptitude test', current: Math.min(80, maxAptPct), target: 80, suffix: '%' },
+        { id: 'goal_5', icon: '🎯', title: 'Goal Getter', desc: 'Complete 5 personal goals', current: completedGoals, target: 5 },
+        { id: 'plan_5', icon: '📅', title: 'Planner Pro', desc: 'Complete 5 study planner tasks', current: completedTasks, target: 5 }
+      ];
+
+      return list.map(b => ({
+        ...b,
+        unlocked: b.current >= b.target,
+        pct: Math.min(100, Math.round((b.current / Math.max(1, b.target)) * 100))
+      }));
+    }
+
+    function computeStrengthsWeaknesses() {
+      const items = [];
+
+      // 1. DSA Topics
+      getTopicStats().forEach(t => {
+        if (t.total > 0) {
+          let tip = '';
+          if (t.pct < 40) tip = `Practice 3 more Easy/Medium problems in ${t.topic} to build core fluency.`;
+          else if (t.pct < 75) tip = `Good start! Solve ${Math.max(1, t.total - t.solved)} pending problem(s) in ${t.topic} to reach mastery.`;
+          else tip = `Strong command over ${t.topic}. Try 1–2 Hard timed problems to stay sharp.`;
+          items.push({ source: 'DSA Topic', label: t.topic, pct: t.pct, meta: `${t.solved}/${t.total} solved`, tip, actionTab: 'dsa', actionTopic: t.topic });
+        }
+      });
+
+      // 2. Mock Interview Types
+      ['Technical', 'HR', 'System Design', 'Coding'].forEach(type => {
+        const list = state.interviews.filter(i => i.type === type);
+        if (list.length > 0) {
+          const avg = Math.round(list.reduce((s, i) => s + Number(i.score), 0) / list.length);
+          let tip = avg < 40
+            ? `Review fundamentals and do a focused ${type} mock session this week.`
+            : avg < 75
+              ? `Solid progress in ${type} rounds. Practice structured explanations to cross 75%.`
+              : `Excellent ${type} round performance! Keep refining edge cases and confidence.`;
+          items.push({ source: 'Mock Interview', label: `${type} Round`, pct: avg, meta: `${list.length} session(s) avg`, tip, actionTab: 'interviews' });
+        }
+      });
+
+      // 3. Aptitude Categories
+      APTITUDE_CATEGORIES.forEach(cat => {
+        const list = state.aptitude.filter(a => a.category === cat);
+        if (list.length > 0) {
+          const avg = Math.round(list.reduce((s, a) => s + (a.score / Math.max(1, a.total)) * 100, 0) / list.length);
+          let tip = avg < 40
+            ? `Revise basic formulas for ${cat} and take a timed 15-question drill.`
+            : avg < 75
+              ? `You're close in ${cat}. Focus on speed and accuracy to reach 75%+.`
+              : `Great accuracy in ${cat}! Maintain with weekly mixed mock tests.`;
+          items.push({ source: 'Aptitude', label: cat, pct: avg, meta: `${list.length} test(s) avg`, tip, actionTab: 'aptitude' });
+        }
+      });
+
+      return {
+        all: items,
+        strong: items.filter(i => i.pct >= 75).sort((a, b) => b.pct - a.pct),
+        developing: items.filter(i => i.pct >= 40 && i.pct < 75).sort((a, b) => b.pct - a.pct),
+        weak: items.filter(i => i.pct < 40).sort((a, b) => a.pct - b.pct)
+      };
+    }
+
+    // =========================================================================
+    // ANALYTICS CALCULATIONS
+    // =========================================================================
+    function getTopicStats() {
+      return TOPICS.map(topic => {
+        const items = state.dsa.filter(d => d.topic === topic);
+        const solved = items.filter(d => d.status === 'Solved').length;
+        const total = items.length;
+        const pct = total === 0 ? 0 : Math.round((solved / total) * 100);
+        return { topic, solved, total, pct };
+      });
+    }
+
+    function getMetrics() {
+      const dsaSolved = state.dsa.filter(d => d.status === 'Solved').length;
+      const dsaTotal = state.dsa.length;
+      const dsaPct = dsaTotal ? Math.round((dsaSolved / dsaTotal) * 100) : null;
+
+      const avgInterview = state.interviews.length
+        ? Math.round(state.interviews.reduce((s, i) => s + Number(i.score), 0) / state.interviews.length)
+        : null;
+
+      const avgAptitude = state.aptitude.length
+        ? Math.round(state.aptitude.reduce((s, a) => s + (a.score / Math.max(1, a.total)) * 100, 0) / state.aptitude.length)
+        : null;
+
+      const activeProjects = state.projects.length;
+      const completedGoals = state.goals.filter(g => g.completed).length;
+      const totalGoals = state.goals.length;
+      const goalPct = totalGoals ? Math.round((completedGoals / totalGoals) * 100) : null;
+
+      const hasAnyData = dsaTotal > 0 || state.interviews.length > 0 || state.aptitude.length > 0 || activeProjects > 0 || totalGoals > 0 || (state.studyPlanner || []).length > 0;
+      const readiness = hasAnyData
+        ? Math.round(
+            (dsaPct ?? 0) * 0.35 +
+            (avgInterview ?? 0) * 0.25 +
+            (avgAptitude ?? 0) * 0.20 +
+            Math.min(100, activeProjects * 35) * 0.10 +
+            (goalPct ?? 0) * 0.10
+          )
+        : null;
+
+      return { dsaSolved, dsaTotal, dsaPct, avgInterview, avgAptitude, activeProjects, completedGoals, totalGoals, goalPct, readiness, hasAnyData };
+    }
+
+    // =========================================================================
+    // 1. DASHBOARD & PROGRESS ANALYTICS
+    // =========================================================================
+    function renderDashboard() {
+      const m = getMetrics();
+      const topicStats = getTopicStats();
+      const loggedTopics = topicStats.filter(t => t.total > 0);
+      const sw = computeStrengthsWeaknesses();
+      const streaks = computeStreaks();
+      const unlockedBadges = computeBadges().filter(b => b.unlocked).length;
+
+      const name = (state.profile.name || '').trim() || 'Student';
+      const subline = [state.profile.branch, state.profile.college, state.profile.batch].filter(Boolean).map(escapeHtml).join(' • ') || 'Log your DSA problems, projects, mock interviews & study tasks to see live analytics.';
+
+      const html = `
+        <div class="space-y-6 fade-in">
+          <!-- Welcome Banner -->
+          <div class="rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-emerald-500 p-5 sm:p-6 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div class="text-xs font-medium text-indigo-100 uppercase tracking-wider">Placement Readiness Overview</div>
+              <h2 class="text-xl sm:text-2xl font-bold mt-1">Welcome, ${escapeHtml(name)} 👋</h2>
+              <p class="text-xs sm:text-sm text-indigo-50 mt-1">${subline}</p>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <button onclick="switchTab('streaks-badges')" class="bg-white/15 hover:bg-white/25 backdrop-blur rounded-2xl px-4 py-3 text-left transition">
+                <div class="text-[11px] text-indigo-100">Streak & Badges</div>
+                <div class="text-xl font-extrabold leading-none mt-0.5">🔥 ${streaks.currentStreak}d • ${unlockedBadges}🏅</div>
+              </button>
+              <div class="flex items-center gap-3 bg-white/15 backdrop-blur rounded-2xl px-4 py-3">
+                <div>
+                  <div class="text-[11px] text-indigo-100">Readiness</div>
+                  <div class="text-2xl font-extrabold leading-none mt-0.5">${m.readiness !== null ? m.readiness + '%' : '--'}</div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
+                  <i data-lucide="award" class="w-5 h-5"></i>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          ${!m.hasAnyData ? `
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-indigo-300 dark:border-indigo-800 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <i data-lucide="sparkles" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold text-sm">Clean Slate Workspace Ready!</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Your account is active with zero demo data. Start adding your real placement preparation records.</p>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="switchTab('study-planner')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">Plan Study</button>
+                <button onclick="switchTab('dsa')" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">Add DSA Problem</button>
+                <button onclick="switchTab('weekly-report')" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold transition">Weekly Report</button>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- KPI Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-4">
+            ${kpiCard('Readiness Score', m.readiness !== null ? `${m.readiness}%` : '--', m.hasAnyData ? 'Weighted composite' : 'No records yet', 'gauge', 'indigo')}
+            ${kpiCard('DSA Solved', `${m.dsaSolved} / ${m.dsaTotal}`, m.dsaPct !== null ? `${m.dsaPct}% completion` : '0 problems logged', 'code-2', 'emerald')}
+            ${kpiCard('Avg Mock Score', m.avgInterview !== null ? `${m.avgInterview}%` : '--', `${state.interviews.length} session(s)`, 'mic', 'violet')}
+            ${kpiCard('Avg Aptitude %', m.avgAptitude !== null ? `${m.avgAptitude}%` : '--', `${state.aptitude.length} test(s)`, 'brain', 'amber')}
+            ${kpiCard('Active Projects', `${m.activeProjects}`, `${state.skills.length} skill(s) tracked`, 'folder-kanban', 'sky')}
+            ${kpiCard('Goals Completed', `${m.completedGoals} / ${m.totalGoals}`, m.goalPct !== null ? `${m.goalPct}% achieved` : '0 goals set', 'target', 'rose')}
+          </div>
+
+          <!-- Charts Row 1 -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h3 class="font-bold text-sm">Topic-wise Coding Mastery</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Solved percentage across core DSA topics</p>
+                </div>
+                <button onclick="switchTab('topics')" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">View Topics</button>
+              </div>
+              ${loggedTopics.length === 0
+                ? emptyChartState('No DSA problems logged yet', 'Add problems in the DSA Tracker to visualize your topic mastery.', 'bar-chart-3', "switchTab('dsa')", 'Add Problem')
+                : `<div class="h-64 relative"><canvas id="topicBarChart"></canvas></div>`
+              }
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h3 class="font-bold text-sm">Mock Interview Scores</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Recent mock round scores (%)</p>
+                </div>
+                <button onclick="switchTab('interviews')" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">+ Log</button>
+              </div>
+              ${state.interviews.length === 0
+                ? emptyChartState('No mock interviews yet', 'Log mock rounds to chart your interview scores.', 'mic', "switchTab('interviews')", 'Log Mock')
+                : `<div class="h-64 relative"><canvas id="interviewBarChart"></canvas></div>`
+              }
+            </div>
+          </div>
+
+          <!-- Charts Row 2 & Compact Strong/Weak Summary -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h3 class="font-bold text-sm">Aptitude Score Trend</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Accuracy percentage over time (%)</p>
+                </div>
+                <button onclick="switchTab('aptitude')" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">+ Log Test</button>
+              </div>
+              ${state.aptitude.length === 0
+                ? emptyChartState('No aptitude tests logged yet', 'Log Quant, Logical, Verbal, or Mixed tests to track your trend.', 'trending-up', "switchTab('aptitude')", 'Log Test')
+                : `<div class="h-64 relative"><canvas id="aptitudeLineChart"></canvas></div>`
+              }
+            </div>
+
+            <!-- Strong vs Weak Area Compact Deduction Card -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col">
+              <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                    <i data-lucide="scale" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <h3 class="font-bold text-sm">Strong & Weak Areas</h3>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">Auto-deduced summary</p>
+                  </div>
+                </div>
+                <button onclick="switchTab('strengths-weaknesses')" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Full View →</button>
+              </div>
+
+              <div class="space-y-2.5 flex-1">
+                ${sw.all.length === 0 ? `
+                  <div class="h-full min-h-[160px] flex flex-col items-center justify-center text-center p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700">
+                    <i data-lucide="compass" class="w-6 h-6 text-slate-400 mb-2"></i>
+                    <p class="text-xs font-medium text-slate-600 dark:text-slate-300">Start logging data to deduce insights</p>
+                    <p class="text-[11px] text-slate-400 mt-1">Strong (≥75%) and Weak (&lt;40%) areas appear automatically.</p>
+                  </div>
+                ` : `
+                  ${sw.strong.slice(0, 2).map(item => `
+                    <div class="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/50 flex items-center justify-between gap-2">
+                      <div>
+                        <div class="text-xs font-semibold text-emerald-800 dark:text-emerald-300">💪 ${escapeHtml(item.label)}</div>
+                        <div class="text-[11px] text-emerald-600/90 dark:text-emerald-400">${item.source} • ${item.pct}%</div>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200">Strong</span>
+                    </div>
+                  `).join('')}
+                  ${sw.weak.slice(0, 3).map(item => `
+                    <div class="p-2.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/50 flex items-center justify-between gap-2">
+                      <div>
+                        <div class="text-xs font-semibold text-rose-700 dark:text-rose-300">⚠️ ${escapeHtml(item.label)}</div>
+                        <div class="text-[11px] text-rose-600/80 dark:text-rose-400">${item.source} • ${item.pct}%</div>
+                      </div>
+                      <button onclick="${item.actionTopic ? `jumpToWeakTopic('${item.actionTopic}')` : `switchTab('${item.actionTab}')`}" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 text-[10px] font-bold text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800">Fix</button>
+                    </div>
+                  `).join('')}
+                  ${sw.strong.length === 0 && sw.weak.length === 0 ? `
+                    <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/50 text-xs text-amber-800 dark:text-amber-300">
+                      ${sw.developing.length} area(s) are currently <strong>Developing (40%–74%)</strong>. Open Full View for action tips!
+                    </div>
+                  ` : ''}
+                `}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('mainContent').innerHTML = html;
+      initDashboardCharts(topicStats, loggedTopics);
+    }
+
+    function emptyChartState(title, subtitle, icon, actionOnClick = '', actionLabel = '') {
+      return `
+        <div class="h-64 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center text-center p-5">
+          <div class="w-10 h-10 rounded-xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center text-slate-400 mb-3">
+            <i data-lucide="${icon}" class="w-5 h-5"></i>
+          </div>
+          <div class="text-sm font-semibold text-slate-700 dark:text-slate-200">${title}</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">${subtitle}</div>
+          ${actionLabel ? `<button onclick="${actionOnClick}" class="mt-3 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">${actionLabel}</button>` : ''}
+        </div>
+      `;
+    }
+
+    function kpiCard(label, value, sub, icon, color) {
+      const colors = {
+        indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400',
+        emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
+        violet: 'bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400',
+        amber: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
+        sky: 'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400',
+        rose: 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400'
+      };
+      return `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">${label}</div>
+            <div class="text-xl font-extrabold mt-1 tracking-tight">${value}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">${sub}</div>
+          </div>
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${colors[color]}">
+            <i data-lucide="${icon}" class="w-4 h-4"></i>
+          </div>
+        </div>
+      `;
+    }
+
+    function initDashboardCharts(topicStats, loggedTopics) {
+      const isDark = document.documentElement.classList.contains('dark');
+      const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.12)';
+      const textColor = isDark ? '#cbd5e1' : '#475569';
+
+      const barEl = document.getElementById('topicBarChart');
+      if (barEl && loggedTopics.length > 0) {
+        charts.topic = new Chart(barEl, {
+          type: 'bar',
+          data: {
+            labels: topicStats.map(t => t.topic),
+            datasets: [{
+              label: 'Mastery %',
+              data: topicStats.map(t => t.pct),
+              backgroundColor: topicStats.map(t => t.total === 0 ? 'rgba(148,163,184,0.2)' : t.pct < 40 ? 'rgba(244,63,94,0.85)' : t.pct < 75 ? 'rgba(99,102,241,0.85)' : 'rgba(16,185,129,0.85)'),
+              borderRadius: 8,
+              maxBarThickness: 34
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { beginAtZero: true, max: 100, grid: { color: gridColor }, ticks: { color: textColor, callback: v => v + '%' } },
+              x: { grid: { display: false }, ticks: { color: textColor, font: { size: 10 } } }
+            }
+          }
+        });
+      }
+
+      const intEl = document.getElementById('interviewBarChart');
+      if (intEl && state.interviews.length > 0) {
+        const sorted = [...state.interviews].sort((a, b) => a.date.localeCompare(b.date)).slice(-8);
+        charts.interviews = new Chart(intEl, {
+          type: 'bar',
+          data: {
+            labels: sorted.map(i => `${i.date.slice(5)} (${i.type.slice(0,4)})`),
+            datasets: [{
+              label: 'Score (%)',
+              data: sorted.map(i => i.score),
+              backgroundColor: 'rgba(139,92,246,0.82)',
+              borderRadius: 8,
+              maxBarThickness: 32
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { beginAtZero: true, max: 100, grid: { color: gridColor }, ticks: { color: textColor, callback: v => v + '%' } },
+              x: { grid: { display: false }, ticks: { color: textColor, font: { size: 10 } } }
+            }
+          }
+        });
+      }
+
+      const aptEl = document.getElementById('aptitudeLineChart');
+      if (aptEl && state.aptitude.length > 0) {
+        const sorted = [...state.aptitude].sort((a, b) => a.date.localeCompare(b.date));
+        charts.apt = new Chart(aptEl, {
+          type: 'line',
+          data: {
+            labels: sorted.map(a => `${a.date.slice(5)} • ${a.category}`),
+            datasets: [{
+              label: 'Accuracy (%)',
+              data: sorted.map(a => Math.round((a.score / Math.max(1, a.total)) * 100)),
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16,185,129,0.12)',
+              tension: 0.35,
+              fill: true,
+              pointRadius: 4
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { beginAtZero: true, max: 100, grid: { color: gridColor }, ticks: { color: textColor, callback: v => v + '%' } },
+              x: { grid: { display: false }, ticks: { color: textColor, font: { size: 10 } } }
+            }
+          }
+        });
+      }
+    }
+
+    function jumpToWeakTopic(topic) {
+      dsaFilters = { search: '', topic, difficulty: 'All', status: 'All' };
+      switchTab('dsa');
+    }
+
+    // =========================================================================
+    // NEW FEATURE 1: WEEKLY REPORTER
+    // =========================================================================
+    function getWeeklyRange(offset = 0) {
+      const end = addDaysISO(todayISO(), offset * 7);
+      const days = [];
+      for (let i = 6; i >= 0; i--) days.push(addDaysISO(end, -i));
+      return { start: days[0], end, days };
+    }
+
+    function computeWeeklyStats(offset = 0) {
+      const { start, end, days } = getWeeklyRange(offset);
+      const inRange = (d) => d && d >= start && d <= end;
+
+      const dsaSolved = state.dsa.filter(d => d.status === 'Solved' && inRange(d.date));
+      const interviews = state.interviews.filter(i => inRange(i.date));
+      const avgInt = interviews.length ? Math.round(interviews.reduce((s, i) => s + Number(i.score), 0) / interviews.length) : null;
+      const aptitude = state.aptitude.filter(a => inRange(a.date));
+      const avgApt = aptitude.length ? Math.round(aptitude.reduce((s, a) => s + (a.score / Math.max(1, a.total)) * 100, 0) / aptitude.length) : null;
+      const goalsDone = state.goals.filter(g => g.completed && inRange(g.completedDate));
+      const tasksDone = (state.studyPlanner || []).filter(t => t.status === 'Completed' && inRange(t.date));
+      const totalMinutes = tasksDone.reduce((s, t) => s + Number(t.duration || 0), 0);
+
+      const dailyCounts = days.map(day => {
+        const count =
+          state.dsa.filter(d => d.status === 'Solved' && d.date === day).length +
+          state.interviews.filter(i => i.date === day).length +
+          state.aptitude.filter(a => a.date === day).length +
+          state.goals.filter(g => g.completed && g.completedDate === day).length +
+          (state.studyPlanner || []).filter(t => t.status === 'Completed' && t.date === day).length;
+        return { day, label: `${getDayName(day)} ${day.slice(8)}`, count };
+      });
+
+      const totalActivities = dailyCounts.reduce((s, d) => s + d.count, 0);
+      return { start, end, dsaSolved, interviews, avgInt, aptitude, avgApt, goalsDone, tasksDone, totalMinutes, dailyCounts, totalActivities };
+    }
+
+    function renderWeeklyReport() {
+      const r = computeWeeklyStats(reportWeekOffset);
+      const streaks = computeStreaks();
+      const unlockedBadges = computeBadges().filter(b => b.unlocked);
+
+      const html = `
+        <div class="space-y-5 fade-in">
+          <!-- Controls -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
+            <div>
+              <h2 class="text-lg font-bold">Weekly Reporter</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Range: <strong>${formatShortDate(r.start)} – ${formatShortDate(r.end)}</strong> ${reportWeekOffset === 0 ? '(Last 7 Days)' : ''}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="reportWeekOffset--; renderWeeklyReport(); lucide.createIcons();" class="px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition">← Prev Week</button>
+              <button ${reportWeekOffset === 0 ? 'disabled' : ''} onclick="if(reportWeekOffset<0){reportWeekOffset++; renderWeeklyReport(); lucide.createIcons();}" class="px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition">Next Week →</button>
+              <button onclick="downloadWeeklyReportText()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Export Report
+              </button>
+              <button onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i> Print
+              </button>
+            </div>
+          </div>
+
+          <!-- Printable Header -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h3 class="font-extrabold text-base">D – Weekly Placement Progress Report</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Student: ${escapeHtml(state.profile.name || 'Student')} • ${formatShortDate(r.start)} to ${formatShortDate(r.end)}</p>
+              </div>
+              <div class="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 px-3 py-1.5 rounded-full w-fit">
+                🔥 Current Streak: ${streaks.currentStreak} day(s)
+              </div>
+            </div>
+
+            <!-- Summary Grid -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-4">
+              ${kpiCard('DSA Solved', `${r.dsaSolved.length}`, 'this week', 'code-2', 'emerald')}
+              ${kpiCard('Mock Interviews', `${r.interviews.length}`, r.avgInt !== null ? `Avg: ${r.avgInt}%` : 'No rounds', 'mic', 'violet')}
+              ${kpiCard('Aptitude Tests', `${r.aptitude.length}`, r.avgApt !== null ? `Avg: ${r.avgApt}%` : 'No tests', 'brain', 'amber')}
+              ${kpiCard('Goals Completed', `${r.goalsDone.length}`, 'achieved', 'target', 'rose')}
+              ${kpiCard('Planner Tasks', `${r.tasksDone.length}`, `${(r.totalMinutes / 60).toFixed(1)} hrs logged`, 'calendar-check-2', 'sky')}
+              ${kpiCard('Badges Unlocked', `${unlockedBadges.length}`, 'total earned', 'award', 'indigo')}
+            </div>
+          </div>
+
+          <!-- Daily Activity Chart -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+            <div class="mb-4">
+              <h3 class="font-bold text-sm">Daily Activity Breakdown (7 Days)</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Combined count of solved DSA problems, mocks, aptitude tests, goals, and study tasks</p>
+            </div>
+            ${r.totalActivities === 0
+              ? emptyChartState('No activity recorded in this week', 'Complete study tasks, solve DSA problems, or log tests to generate your weekly chart.', 'file-bar-chart', "switchTab('study-planner')", 'Open Study Planner')
+              : `<div class="h-64 relative"><canvas id="weeklyActivityChart"></canvas></div>`
+            }
+          </div>
+        </div>
+      `;
+
+      document.getElementById('mainContent').innerHTML = html;
+
+      const chartEl = document.getElementById('weeklyActivityChart');
+      if (chartEl && r.totalActivities > 0) {
+        const isDark = document.documentElement.classList.contains('dark');
+        const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.12)';
+        const textColor = isDark ? '#cbd5e1' : '#475569';
+        charts.weekly = new Chart(chartEl, {
+          type: 'bar',
+          data: {
+            labels: r.dailyCounts.map(d => d.label),
+            datasets: [{
+              label: 'Activities',
+              data: r.dailyCounts.map(d => d.count),
+              backgroundColor: 'rgba(79,70,229,0.85)',
+              borderRadius: 8,
+              maxBarThickness: 42
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { beginAtZero: true, ticks: { stepSize: 1, color: textColor }, grid: { color: gridColor } },
+              x: { grid: { display: false }, ticks: { color: textColor } }
+            }
+          }
+        });
+      }
+    }
+
+    function downloadWeeklyReportText() {
+      const r = computeWeeklyStats(reportWeekOffset);
+      const streaks = computeStreaks();
+      const lines = [
+        `D – WEEKLY PLACEMENT PREPARATION REPORT`,
+        `Student: ${state.profile.name || 'Student'} (${state.profile.email || currentUserEmail})`,
+        `Period: ${r.start} to ${r.end}`,
+        `----------------------------------------`,
+        `DSA Problems Solved : ${r.dsaSolved.length}`,
+        `Mock Interviews     : ${r.interviews.length} (Avg: ${r.avgInt !== null ? r.avgInt + '%' : 'N/A'})`,
+        `Aptitude Tests      : ${r.aptitude.length} (Avg: ${r.avgApt !== null ? r.avgApt + '%' : 'N/A'})`,
+        `Goals Completed     : ${r.goalsDone.length}`,
+        `Study Tasks Done    : ${r.tasksDone.length} (${(r.totalMinutes / 60).toFixed(1)} hours)`,
+        `Current Streak      : ${streaks.currentStreak} day(s)`,
+        `Total Activities    : ${r.totalActivities}`,
+        `----------------------------------------`,
+        `Daily Breakdown:`,
+        ...r.dailyCounts.map(d => `  - ${d.day} (${getDayName(d.day)}): ${d.count} activity(ies)`)
+      ];
+      const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `weekly-report-${r.start}-to-${r.end}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Weekly report downloaded!');
+    }
+
+    // =========================================================================
+    // NEW FEATURE 2: STUDY PLANNER
+    // =========================================================================
+    function renderStudyPlanner() {
+      const tasks = state.studyPlanner || [];
+      const today = todayISO();
+      const filtered = tasks.filter(t => {
+        const matchDay = !plannerFilters.day || t.date === plannerFilters.day;
+        const matchStatus = plannerFilters.status === 'All' || t.status === plannerFilters.status;
+        return matchDay && matchStatus;
+      }).sort((a, b) => a.date.localeCompare(b.date));
+
+      const todayMinutes = tasks.filter(t => t.date === today && t.status === 'Completed').reduce((s, t) => s + Number(t.duration || 0), 0);
+      const plannedMinutes = tasks.filter(t => t.date === today).reduce((s, t) => s + Number(t.duration || 0), 0);
+
+      const html = `
+        <div class="space-y-5 fade-in">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold">Study Planner (${filtered.length})</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Today's Study: <strong>${(todayMinutes / 60).toFixed(1)}h</strong> completed / <strong>${(plannedMinutes / 60).toFixed(1)}h</strong> planned</p>
+            </div>
+            <button onclick="openPlannerModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Add Study Task
+            </button>
+          </div>
+
+          <!-- Filter Bar -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center gap-3">
+            <input type="date" value="${plannerFilters.day}" onchange="plannerFilters.day=this.value; renderStudyPlanner(); lucide.createIcons();" class="px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <select onchange="plannerFilters.status=this.value; renderStudyPlanner(); lucide.createIcons();" class="px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <option value="All" ${plannerFilters.status === 'All' ? 'selected' : ''}>All Statuses</option>
+              <option value="Pending" ${plannerFilters.status === 'Pending' ? 'selected' : ''}>Pending</option>
+              <option value="Completed" ${plannerFilters.status === 'Completed' ? 'selected' : ''}>Completed</option>
+            </select>
+            ${(plannerFilters.day || plannerFilters.status !== 'All') ? `
+              <button onclick="plannerFilters={day:'',status:'All'}; renderStudyPlanner(); lucide.createIcons();" class="px-3 py-2 rounded-xl text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Clear Filters</button>
+            ` : ''}
+          </div>
+
+          ${filtered.length === 0 ? `
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
+              <i data-lucide="calendar-plus" class="w-8 h-8 text-slate-400 mx-auto mb-2"></i>
+              <div class="text-sm font-semibold">No study tasks scheduled</div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Schedule daily study blocks for DSA, Aptitude, Projects, or Mock Prep. Completing tasks boosts your Streak & Weekly Report!</p>
+            </div>
+          ` : `
+            <div class="space-y-3">
+              ${filtered.map(t => {
+                const prioCls = {
+                  High: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
+                  Medium: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+                  Low: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                }[t.priority] || 'bg-slate-100 text-slate-600';
+                const done = t.status === 'Completed';
+                return `
+                  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex items-center justify-between gap-3">
+                    <label class="flex items-start gap-3 cursor-pointer flex-1">
+                      <input type="checkbox" ${done ? 'checked' : ''} onchange="togglePlannerTask('${t.id}')" class="mt-1 w-4 h-4 accent-emerald-600 rounded" />
+                      <div>
+                        <div class="text-sm font-semibold ${done ? 'line-through text-slate-400' : ''}">${escapeHtml(t.title)}</div>
+                        <div class="flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-medium">${escapeHtml(t.subject)}</span>
+                          <span class="px-2 py-0.5 rounded-md font-semibold ${prioCls}">${t.priority}</span>
+                          <span>${t.date} (${getDayName(t.date)})</span>
+                          <span>⏱ ${t.duration} mins</span>
+                          ${t.timeSlot ? `<span>• ${escapeHtml(t.timeSlot)}</span>` : ''}
+                        </div>
+                      </div>
+                    </label>
+                    <div class="flex gap-1">
+                      <button onclick="openPlannerModal('${t.id}')" class="p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-indigo-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                      <button onclick="deletePlannerTask('${t.id}')" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
+
+    function openPlannerModal(id = null) {
+      const today = todayISO();
+      const item = id
+        ? state.studyPlanner.find(t => t.id === id)
+        : { title: '', subject: 'DSA', date: today, duration: 60, timeSlot: '', priority: 'Medium', status: 'Pending' };
+
+      openModal(id ? 'Edit Study Task' : 'Add Study Task', `
+        <form onsubmit="savePlannerTask(event, '${id || ''}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Task / Topic *</label>
+            <input name="title" required value="${escapeHtml(item.title)}" placeholder="e.g., Revise Dynamic Programming patterns" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Subject</label>
+              <select name="subject" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                ${STUDY_SUBJECTS.map(s => `<option ${item.subject === s ? 'selected' : ''}>${s}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Priority</label>
+              <select name="priority" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                ${['High', 'Medium', 'Low'].map(p => `<option ${item.priority === p ? 'selected' : ''}>${p}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Date *</label>
+              <input name="date" type="date" required value="${item.date}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Duration (mins)</label>
+              <input name="duration" type="number" min="10" max="600" required value="${item.duration}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Status</label>
+              <select name="status" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <option ${item.status === 'Pending' ? 'selected' : ''}>Pending</option>
+                <option ${item.status === 'Completed' ? 'selected' : ''}>Completed</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Time Slot (optional)</label>
+            <input name="timeSlot" value="${escapeHtml(item.timeSlot || '')}" placeholder="e.g., 7:00 PM – 8:00 PM" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white">Save Task</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function savePlannerTask(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const data = {
+        title: fd.get('title'),
+        subject: fd.get('subject'),
+        priority: fd.get('priority'),
+        date: fd.get('date'),
+        duration: Number(fd.get('duration')),
+        status: fd.get('status'),
+        timeSlot: fd.get('timeSlot')
+      };
+      if (!state.studyPlanner) state.studyPlanner = [];
+      if (id) {
+        const idx = state.studyPlanner.findIndex(x => x.id === id);
+        if (idx !== -1) state.studyPlanner[idx] = { ...state.studyPlanner[idx], ...data };
+      } else {
+        state.studyPlanner.push({ id: uid('sp'), ...data });
+      }
+      saveState(); closeModal(); renderStudyPlanner(); lucide.createIcons();
+      showToast(id ? 'Study task updated!' : 'Study task added!');
+    }
+
+    function togglePlannerTask(id) {
+      const t = (state.studyPlanner || []).find(x => x.id === id);
+      if (t) t.status = t.status === 'Completed' ? 'Pending' : 'Completed';
+      saveState(); renderStudyPlanner(); lucide.createIcons();
+      showToast(t && t.status === 'Completed' ? 'Task completed! Streak updated 🔥' : 'Marked as pending.');
+    }
+
+    function deletePlannerTask(id) {
+      state.studyPlanner = (state.studyPlanner || []).filter(x => x.id !== id);
+      saveState(); renderStudyPlanner(); lucide.createIcons();
+      showToast('Study task deleted.');
+    }
+
+    // =========================================================================
+    // NEW FEATURE 3: WEAK AREA & STRONG AREA DEDUCTION
+    // =========================================================================
+    function renderStrengthsWeaknesses() {
+      const sw = computeStrengthsWeaknesses();
+
+      const areaCard = (item, tone) => {
+        const styles = {
+          strong: 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20',
+          developing: 'border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20',
+          weak: 'border-rose-200 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/20'
+        }[tone];
+        const bar = { strong: 'bg-emerald-500', developing: 'bg-amber-500', weak: 'bg-rose-500' }[tone];
+        return `
+          <div class="rounded-2xl border p-4 ${styles}">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">${item.source}</div>
+                <div class="font-bold text-sm mt-0.5">${escapeHtml(item.label)}</div>
+              </div>
+              <span class="text-lg font-extrabold">${item.pct}%</span>
+            </div>
+            <div class="w-full h-2 bg-white/80 dark:bg-slate-800 rounded-full overflow-hidden mt-2.5">
+              <div class="h-full ${bar} rounded-full" style="width:${item.pct}%"></div>
+            </div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">${item.meta}</div>
+            <p class="text-xs text-slate-700 dark:text-slate-200 mt-2.5 leading-relaxed">${escapeHtml(item.tip)}</p>
+            <button onclick="${item.actionTopic ? `jumpToWeakTopic('${item.actionTopic}')` : `switchTab('${item.actionTab}')`}" class="mt-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Go to ${item.source} →</button>
+          </div>
+        `;
+      };
+
+      const html = `
+        <div class="space-y-6 fade-in">
+          <div>
+            <h2 class="text-lg font-bold">Weak Area & Strong Area Deduction</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Automatically analyzes your DSA Topics, Mock Interviews, and Aptitude Tests into Strong (≥75%), Developing (40%–74%), and Weak (&lt;40%).</p>
+          </div>
+
+          ${sw.all.length === 0 ? `
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
+              <i data-lucide="scale" class="w-9 h-9 text-slate-400 mx-auto mb-3"></i>
+              <div class="text-sm font-bold">Not enough data to deduce strengths & weaknesses yet</div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">Log at least one DSA problem, Mock Interview, or Aptitude Test and our deduction engine will automatically classify your strong and weak areas with actionable next steps.</p>
+              <div class="flex flex-wrap justify-center gap-2 mt-4">
+                <button onclick="switchTab('dsa')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Add DSA Problem</button>
+                <button onclick="switchTab('aptitude')" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">Log Aptitude Test</button>
+              </div>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <!-- Strong Areas -->
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+                <div class="flex items-center gap-2 mb-4">
+                  <span class="text-lg">💪</span>
+                  <div>
+                    <h3 class="font-bold text-sm">Strong Areas (${sw.strong.length})</h3>
+                    <p class="text-[11px] text-slate-500">Performance ≥ 75%</p>
+                  </div>
+                </div>
+                <div class="space-y-3">
+                  ${sw.strong.length === 0 ? `<div class="text-xs text-slate-400 py-4 text-center">No strong areas (≥75%) yet. Keep practicing!</div>` : sw.strong.map(i => areaCard(i, 'strong')).join('')}
+                </div>
+              </div>
+
+              <!-- Weak Areas -->
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+                <div class="flex items-center gap-2 mb-4">
+                  <span class="text-lg">⚠️</span>
+                  <div>
+                    <h3 class="font-bold text-sm">Weak Areas (${sw.weak.length})</h3>
+                    <p class="text-[11px] text-slate-500">Performance &lt; 40% • Priority Focus</p>
+                  </div>
+                </div>
+                <div class="space-y-3">
+                  ${sw.weak.length === 0 ? `<div class="text-xs text-emerald-600 dark:text-emerald-400 py-4 text-center">No weak areas (&lt;40%) right now! Great job!</div>` : sw.weak.map(i => areaCard(i, 'weak')).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Developing Areas -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+              <div class="flex items-center gap-2 mb-4">
+                <span class="text-lg">📈</span>
+                <div>
+                  <h3 class="font-bold text-sm">Developing / Average Areas (${sw.developing.length})</h3>
+                  <p class="text-[11px] text-slate-500">Performance 40% – 74% • Ready to level up</p>
+                </div>
+              </div>
+              ${sw.developing.length === 0 ? `<div class="text-xs text-slate-400 py-4 text-center">No areas currently in the 40%–74% range.</div>` : `
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  ${sw.developing.map(i => areaCard(i, 'developing')).join('')}
+                </div>
+              `}
+            </div>
+          `}
+        </div>
+      `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
+
+    // =========================================================================
+    // NEW FEATURE 4: STREAKS & ACHIEVEMENT BADGES
+    // =========================================================================
+    function renderStreaksBadges() {
+      const streaks = computeStreaks();
+      const badges = computeBadges();
+      const unlockedCount = badges.filter(b => b.unlocked).length;
+
+      // 28-day activity heatmap
+      const today = todayISO();
+      const heatmapDays = [];
+      for (let i = 27; i >= 0; i--) {
+        const d = addDaysISO(today, -i);
+        heatmapDays.push({ date: d, count: streaks.map[d] || 0 });
+      }
+
+      const cellColor = (c) => {
+        if (c === 0) return 'bg-slate-100 dark:bg-slate-800';
+        if (c === 1) return 'bg-emerald-200 dark:bg-emerald-900/80';
+        if (c <= 3) return 'bg-emerald-400 dark:bg-emerald-600';
+        return 'bg-emerald-600 dark:bg-emerald-400';
+      };
+
+      const html = `
+        <div class="space-y-6 fade-in">
+          <!-- Streak KPI Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            ${kpiCard('Current Streak', `${streaks.currentStreak} day(s)`, 'Consecutive active days', 'flame', 'amber')}
+            ${kpiCard('Longest Streak', `${streaks.longestStreak} day(s)`, 'Personal best', 'trophy', 'indigo')}
+            ${kpiCard('Total Active Days', `${streaks.totalActiveDays}`, `${unlockedCount} / ${badges.length} badges unlocked`, 'calendar-check', 'emerald')}
+          </div>
+
+          <!-- 28-Day Heatmap -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-bold text-sm">28-Day Activity Heatmap</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Any solved DSA problem, completed study task, mock interview, aptitude test, or completed goal counts!</p>
+              </div>
+              <div class="flex items-center gap-1.5 text-[10px] text-slate-500">
+                <span>Less</span>
+                <span class="w-3 h-3 rounded bg-slate-100 dark:bg-slate-800"></span>
+                <span class="w-3 h-3 rounded bg-emerald-200 dark:bg-emerald-900/80"></span>
+                <span class="w-3 h-3 rounded bg-emerald-400 dark:bg-emerald-600"></span>
+                <span class="w-3 h-3 rounded bg-emerald-600 dark:bg-emerald-400"></span>
+                <span>More</span>
+              </div>
+            </div>
+            <div class="grid grid-cols-7 sm:grid-cols-14 gap-2">
+              ${heatmapDays.map(d => `
+                <div title="${d.date}: ${d.count} activity(ies)" class="aspect-square rounded-lg ${cellColor(d.count)} flex flex-col items-center justify-center text-[10px] font-semibold transition hover:scale-105 ${d.count > 1 ? 'text-white dark:text-slate-950' : 'text-slate-500 dark:text-slate-400'}">
+                  <span>${d.date.slice(8)}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Badges Grid -->
+          <div>
+            <h3 class="font-bold text-base mb-3">Achievement Badges (${unlockedCount}/${badges.length} Unlocked)</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              ${badges.map(b => `
+                <div class="rounded-2xl border p-4 transition ${b.unlocked ? 'bg-white dark:bg-slate-900 border-emerald-200 dark:border-emerald-900/60 shadow-sm' : 'bg-slate-50/70 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 opacity-80'}">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-2xl ${b.unlocked ? 'bg-emerald-50 dark:bg-emerald-950/60' : 'bg-slate-200/70 dark:bg-slate-800 grayscale'}">
+                      ${b.icon}
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${b.unlocked ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'}">
+                      ${b.unlocked ? 'Unlocked' : 'Locked'}
+                    </span>
+                  </div>
+                  <div class="font-bold text-sm mt-3">${b.title}</div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${b.desc}</p>
+                  <div class="mt-3">
+                    <div class="flex justify-between text-[11px] font-semibold mb-1">
+                      <span class="text-slate-500">${b.current}${b.suffix || ''} / ${b.target}${b.suffix || ''}</span>
+                      <span>${b.pct}%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-200/80 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div class="h-full ${b.unlocked ? 'bg-emerald-500' : 'bg-indigo-500'} rounded-full transition-all duration-500" style="width:${b.pct}%"></div>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
+
+    // =========================================================================
+    // 2. DSA PROBLEM-SOLVING TRACKER
+    // =========================================================================
+    function renderDSA() {
+      const filtered = state.dsa.filter(p => {
+        const matchSearch = p.title.toLowerCase().includes(dsaFilters.search.toLowerCase()) || (p.notes || '').toLowerCase().includes(dsaFilters.search.toLowerCase());
+        const matchTopic = dsaFilters.topic === 'All' || p.topic === dsaFilters.topic;
+        const matchDiff = dsaFilters.difficulty === 'All' || p.difficulty === dsaFilters.difficulty;
+        const matchStatus = dsaFilters.status === 'All' || p.status === dsaFilters.status;
+        return matchSearch && matchTopic && matchDiff && matchStatus;
+      });
+
+      const html = `
+        <div class="space-y-5 fade-in">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold">Coding Problems (${filtered.length})</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Track LeetCode, GFG, CodeChef, HackerRank, and more</p>
+            </div>
+            <button onclick="openDSAModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Add Problem
+            </button>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <input type="text" placeholder="Search title or notes..." value="${escapeHtml(dsaFilters.search)}" oninput="dsaFilters.search=this.value; renderDSA(); lucide.createIcons();" class="px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <select onchange="dsaFilters.topic=this.value; renderDSA(); lucide.createIcons();" class="px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <option value="All">All Topics</option>
+              ${TOPICS.map(t => `<option value="${t}" ${dsaFilters.topic === t ? 'selected' : ''}>${t}</option>`).join('')}
+            </select>
+            <select onchange="dsaFilters.difficulty=this.value; renderDSA(); lucide.createIcons();" class="px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <option value="All">All Difficulties</option>
+              ${['Easy', 'Medium', 'Hard'].map(d => `<option value="${d}" ${dsaFilters.difficulty === d ? 'selected' : ''}>${d}</option>`).join('')}
+            </select>
+            <select onchange="dsaFilters.status=this.value; renderDSA(); lucide.createIcons();" class="px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <option value="All">All Statuses</option>
+              ${['Solved', 'Attempted', 'To-Do'].map(s => `<option value="${s}" ${dsaFilters.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th class="px-4 py-3">Problem</th>
+                    <th class="px-4 py-3">Topic</th>
+                    <th class="px-4 py-3">Difficulty</th>
+                    <th class="px-4 py-3">Status</th>
+                    <th class="px-4 py-3">Platform</th>
+                    <th class="px-4 py-3">Date</th>
+                    <th class="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="7" class="px-4 py-12 text-center text-slate-400 text-sm">${state.dsa.length === 0 ? 'No DSA problems logged yet. Click "Add Problem" to start!' : 'No problems match your filters.'}</td></tr>
+                  ` : filtered.map(p => `
+                    <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
+                      <td class="px-4 py-3">
+                        <div class="font-semibold">
+                          ${p.link ? `<a href="${escapeHtml(p.link)}" target="_blank" class="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline">${escapeHtml(p.title)}</a>` : escapeHtml(p.title)}
+                        </div>
+                        ${p.notes ? `<div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">${escapeHtml(p.notes)}</div>` : ''}
+                      </td>
+                      <td class="px-4 py-3"><span class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 whitespace-nowrap">${p.topic}</span></td>
+                      <td class="px-4 py-3">${diffBadge(p.difficulty)}</td>
+                      <td class="px-4 py-3">${statusBadge(p.status)}</td>
+                      <td class="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">${escapeHtml(p.platform)}</td>
+                      <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">${p.date || '-'}</td>
+                      <td class="px-4 py-3 text-right whitespace-nowrap">
+                        <button onclick="openDSAModal('${p.id}')" class="p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                        <button onclick="deleteDSA('${p.id}')" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
+
+    function diffBadge(d) {
+      const m = {
+        Easy: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+        Medium: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+        Hard: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+      };
+      return `<span class="px-2.5 py-1 rounded-lg text-xs font-semibold ${m[d] || ''}">${d}</span>`;
+    }
+
+    function statusBadge(s) {
+      const m = {
+        Solved: 'bg-emerald-100/80 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
+        Attempted: 'bg-amber-100/80 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
+        'To-Do': 'bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+      };
+      return `<span class="px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap ${m[s] || ''}">${s}</span>`;
+    }
+
+    function openDSAModal(id = null) {
+      const today = todayISO();
+      const item = id ? state.dsa.find(d => d.id === id) : { title: '', topic: 'Arrays', difficulty: 'Easy', status: 'Solved', platform: 'LeetCode', link: '', notes: '', date: today };
+      openModal(id ? 'Edit DSA Problem' : 'Add DSA Problem', `
+        <form onsubmit="saveDSA(event, '${id || ''}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Problem Title *</label>
+            <input name="title" required value="${escapeHtml(item.title)}" placeholder="e.g., Two Sum" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Topic</label>
+              <select name="topic" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                ${TOPICS.map(t => `<option ${item.topic === t ? 'selected' : ''}>${t}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Difficulty</label>
+              <select name="difficulty" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                ${['Easy', 'Medium', 'Hard'].map(d => `<option ${item.difficulty === d ? 'selected' : ''}>${d}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Status</label>
+              <select name="status" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                ${['Solved', 'Attempted', 'To-Do'].map(s => `<option ${item.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Platform</label>
+              <input name="platform" value="${escapeHtml(item.platform)}" placeholder="LeetCode" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Date</label>
+              <input name="date" type="date" value="${item.date || today}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Problem URL (optional)</label>
+            <input name="link" type="url" value="${escapeHtml(item.link)}" placeholder="https://leetcode.com/problems/..." class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Approach / Notes</label>
+            <textarea name="notes" rows="2" placeholder="Key intuition, time & space complexity..." class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${escapeHtml(item.notes)}</textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Save Problem</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveDSA(e, id) {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(e.target).entries());
+      if (id) {
+        const idx = state.dsa.findIndex(d => d.id === id);
+        if (idx !== -1) state.dsa[idx] = { ...state.dsa[idx], ...data };
+      } else {
+        state.dsa.unshift({ id: uid('d'), ...data });
+      }
+      saveState(); closeModal(); renderDSA(); lucide.createIcons();
+      showToast(id ? 'Problem updated!' : 'Problem added!');
+    }
+
+    function deleteDSA(id) {
+      state.dsa = state.dsa.filter(d => d.id !== id);
+      saveState(); renderDSA(); lucide.createIcons();
+      showToast('Problem removed.');
+    }
+
+    // =========================================================================
+    // 3. TOPIC-WISE CODING PROGRESS
+    // =========================================================================
+    function renderTopics() {
+      const stats = getTopicStats();
+      const html = `
+        <div class="space-y-5 fade-in">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold">Topic-wise Mastery</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Auto-calculated from your logged DSA problems</p>
+            </div>
+            <button onclick="switchTab('dsa')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Problems
+            </button>
+          </div>
+          ${state.dsa.length === 0 ? `
+            <div class="bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 rounded-2xl p-4 text-xs text-indigo-800 dark:text-indigo-200 flex items-center gap-2">
+              <i data-lucide="info" class="w-4 h-4 shrink-0"></i>
+              <span>All topics currently show <strong>0/0</strong>. Start adding problems in the <strong>DSA Problem Tracker</strong> to watch your mastery bars fill up!</span>
+            </div>
+          ` : ''}
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${stats.map(t => {
+              const isWeak = t.total > 0 && t.pct < 40;
+              const barColor = t.total === 0 ? 'bg-slate-300 dark:bg-slate-700' : isWeak ? 'bg-rose-500' : t.pct < 75 ? 'bg-indigo-500' : 'bg-emerald-500';
+              return `
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+                  <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold text-sm">${t.topic}</span>
+                      ${isWeak ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300">Needs Focus</span>` : ''}
+                    </div>
+                    <span class="text-sm font-extrabold">${t.pct}%</span>
+                  </div>
+                  <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div class="h-full ${barColor} rounded-full transition-all duration-500" style="width:${t.pct}%"></div>
+                  </div>
+                  <div class="mt-3 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                    <span>${t.solved} / ${t.total} solved</span>
+                    <button onclick="jumpToWeakTopic('${t.topic}')" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Filter →</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
+
+    // =========================================================================
+    // 4. PROJECT & TECHNICAL SKILL MANAGEMENT
+    // =========================================================================
+    function renderProjects() {
+      const html = `
+        <div class="space-y-6 fade-in">
+          <div>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-lg font-bold">Technical Projects (${state.projects.length})</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Add your personal, academic, and hackathon projects</p>
+              </div>
+              <button onclick="openProjectModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+                <i data-lucide="plus" class="w-4 h-4"></i> Add Project
+              </button>
+            </div>
+
+            ${state.projects.length === 0 ? `
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
+                <i data-lucide="folder-plus" class="w-8 h-8 text-slate-400 mx-auto mb-2"></i>
+                <div class="text-sm font-semibold">No projects added yet</div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Showcase your projects with tech stack tags, GitHub links, and descriptions.</p>
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                ${state.projects.map(p => `
+                  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col">
+                    <div class="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 class="font-bold text-base">${escapeHtml(p.title)}</h3>
+                        <span class="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${p.status === 'Completed' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'}">${p.status}</span>
+                      </div>
+                      <div class="flex gap-1">
+                        <button onclick="openProjectModal('${p.id}')" class="p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                        <button onclick="deleteProject('${p.id}')" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                      </div>
+                    </div>
+                    <p class="text-sm text-slate-600 dark:text-slate-300 mt-3 flex-1">${escapeHtml(p.description)}</p>
+                    <div class="flex flex-wrap gap-1.5 mt-4">
+                      ${p.techStack.map(tag => `<span class="px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">${escapeHtml(tag)}</span>`).join('')}
+                    </div>
+                    ${(p.githubUrl || p.liveUrl) ? `
+                      <div class="flex gap-4 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs font-semibold">
+                        ${p.githubUrl ? `<a href="${escapeHtml(p.githubUrl)}" target="_blank" class="text-slate-700 dark:text-slate-200 hover:text-indigo-600 flex items-center gap-1"><i data-lucide="github" class="w-3.5 h-3.5"></i> GitHub</a>` : ''}
+                        ${p.liveUrl ? `<a href="${escapeHtml(p.liveUrl)}" target="_blank" class="text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"><i data-lucide="external-link" class="w-3.5 h-3.5"></i> Live Demo</a>` : ''}
+                      </div>
+                    ` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-bold text-base">Technical Skills (${state.skills.length})</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Live proficiency sliders (0–100%)</p>
+              </div>
+              <button onclick="openSkillModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold flex items-center gap-1">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Skill
+              </button>
+            </div>
+            ${state.skills.length === 0 ? `
+              <div class="py-6 text-center text-xs text-slate-400">No technical skills added yet. Click "Add Skill" to begin.</div>
+            ` : `
+              <div class="space-y-4">
+                ${state.skills.map(s => `
+                  <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                    <div class="sm:w-56 text-sm font-medium truncate">${escapeHtml(s.name)}</div>
+                    <input type="range" min="0" max="100" value="${s.proficiency}" oninput="updateSkill('${s.id}', this.value)" class="flex-1 accent-indigo-600 cursor-pointer" />
+                    <div class="flex items-center justify-between sm:justify-end gap-2 sm:w-28">
+                      <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400">${s.proficiency}%</span>
+                      <button onclick="openSkillModal('${s.id}')" class="text-slate-400 hover:text-indigo-500"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                      <button onclick="deleteSkill('${s.id}')" class="text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
+
+    function openProjectModal(id = null) {
+      const p = id ? state.projects.find(x => x.id === id) : { title: '', techStack: [], status: 'In Progress', githubUrl: '', liveUrl: '', description: '' };
+      openModal(id ? 'Edit Project' : 'Add Project', `
+        <form onsubmit="saveProject(event, '${id || ''}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Project Title *</label>
+            <input name="title" required value="${escapeHtml(p.title)}" placeholder="e.g., Smart Attendance System" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Status</label>
+              <select name="status" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <option ${p.status === 'In Progress' ? 'selected' : ''}>In Progress</option>
+                <option ${p.status === 'Completed' ? 'selected' : ''}>Completed</option>
+                <option ${p.status === 'Planned' ? 'selected' : ''}>Planned</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Tech Stack (comma separated)</label>
+              <input name="techStack" value="${escapeHtml(p.techStack.join(', '))}" placeholder="React, Node.js, MongoDB" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">GitHub URL</label>
+              <input name="githubUrl" type="url" value="${escapeHtml(p.githubUrl)}" placeholder="https://github.com/..." class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Live URL</label>
+              <input name="liveUrl" type="url" value="${escapeHtml(p.liveUrl)}" placeholder="https://..." class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Description *</label>
+            <textarea name="description" required rows="3" placeholder="What problem does it solve and what did you build?" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${escapeHtml(p.description)}</textarea>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white">Save Project</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveProject(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const data = {
+        title: fd.get('title'),
+        status: fd.get('status'),
+        techStack: fd.get('techStack').split(',').map(s => s.trim()).filter(Boolean),
+        githubUrl: fd.get('githubUrl'),
+        liveUrl: fd.get('liveUrl'),
+        description: fd.get('description')
+      };
+      if (id) {
+        const idx = state.projects.findIndex(x => x.id === id);
+        if (idx !== -1) state.projects[idx] = { ...state.projects[idx], ...data };
+      } else {
+        state.projects.unshift({ id: uid('p'), ...data });
+      }
+      saveState(); closeModal(); renderProjects(); lucide.createIcons(); showToast('Project saved!');
+    }
+
+    function deleteProject(id) {
+      state.projects = state.projects.filter(x => x.id !== id);
+      saveState(); renderProjects(); lucide.createIcons(); showToast('Project deleted.');
+    }
+
+    function openSkillModal(id = null) {
+      const s = id ? state.skills.find(x => x.id === id) : { name: '', proficiency: 50 };
+      openModal(id ? 'Edit Technical Skill' : 'Add Technical Skill', `
+        <form onsubmit="saveSkill(event, '${id || ''}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Skill Name *</label>
+            <input name="name" required value="${escapeHtml(s.name)}" placeholder="e.g., C++, Java, SQL, React" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Proficiency (0–100%)</label>
+            <input name="proficiency" type="number" min="0" max="100" value="${s.proficiency}" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white">Save Skill</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveSkill(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const name = fd.get('name');
+      const proficiency = Math.min(100, Math.max(0, Number(fd.get('proficiency'))));
+      if (id) {
+        const idx = state.skills.findIndex(x => x.id === id);
+        if (idx !== -1) state.skills[idx] = { ...state.skills[idx], name, proficiency };
+      } else {
+        state.skills.push({ id: uid('s'), name, proficiency });
+      }
+      saveState(); closeModal(); renderProjects(); lucide.createIcons(); showToast('Skill saved!');
+    }
+
+    function updateSkill(id, val) {
+      const s = state.skills.find(x => x.id === id);
+      if (s) { s.proficiency = Number(val); saveState(); }
+      renderProjects(); lucide.createIcons();
+    }
+
+    function deleteSkill(id) {
+      state.skills = state.skills.filter(x => x.id !== id);
+      saveState(); renderProjects(); lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 5. MOCK INTERVIEW SCORE TRACKING
+    // =========================================================================
+    function renderInterviews() {
+      const sorted = [...state.interviews].sort((a, b) => b.date.localeCompare(a.date));
+      const avg = sorted.length ? Math.round(sorted.reduce((s, i) => s + Number(i.score), 0) / sorted.length) : null;
+
+      const html = `
+        <div class="space-y-5 fade-in">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold">Mock Interviews ${avg !== null ? `(Avg: ${avg}%)` : ''}</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Record Technical, HR, System Design, and Coding rounds</p>
+            </div>
+            <button onclick="openInterviewModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Log Mock Interview
+            </button>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th class="px-4 py-3">Date</th>
+                    <th class="px-4 py-3">Type / Round</th>
+                    <th class="px-4 py-3">Interviewer / Platform</th>
+                    <th class="px-4 py-3">Score</th>
+                    <th class="px-4 py-3">Feedback & Improvements</th>
+                    <th class="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                  ${sorted.length === 0 ? `
+                    <tr><td colspan="6" class="px-4 py-12 text-center text-slate-400 text-sm">No mock interviews logged yet. Click "Log Mock Interview" to record your first session!</td></tr>
+                  ` : sorted.map(i => `
+                    <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <td class="px-4 py-3 whitespace-nowrap text-xs font-medium">${i.date}</td>
+                      <td class="px-4 py-3"><span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">${i.type}</span></td>
+                      <td class="px-4 py-3 font-medium">${escapeHtml(i.company)}</td>
+                      <td class="px-4 py-3"><span class="font-extrabold ${i.score >= 75 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${i.score}/100</span></td>
+                      <td class="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 max-w-xs">
+                        <div>${escapeHtml(i.feedback)}</div>
+                        ${i.improvements ? `<div class="text-rose-600 dark:text-rose-400 mt-0.5">Improve: ${escapeHtml(i.improvements)}</div>` : ''}
+                      </td>
+                      <td class="px-4 py-3 text-right whitespace-nowrap">
+                        <button onclick="openInterviewModal('${i.id}')" class="p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-indigo-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                        <button onclick="deleteInterview('${i.id}')" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
+
+    function openInterviewModal(id = null) {
+      const today = todayISO();
+      const item = id ? state.interviews.find(x => x.id === id) : { date: today, type: 'Technical', company: '', score: '', feedback: '', improvements: '' };
+      openModal(id ? 'Edit Mock Interview' : 'Log Mock Interview', `
+        <form onsubmit="saveInterview(event, '${id || ''}')" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Date *</label>
+              <input name="date" type="date" required value="${item.date}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Type / Round</label>
+              <select name="type" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                ${['Technical', 'HR', 'System Design', 'Coding'].map(t => `<option ${item.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Interviewer / Platform *</label>
+              <input name="company" required value="${escapeHtml(item.company)}" placeholder="e.g., Peer Mock / Pramp" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Score (0–100) *</label>
+              <input name="score" type="number" min="0" max="100" required value="${item.score}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Feedback Notes</label>
+            <textarea name="feedback" rows="2" placeholder="What went well?" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${escapeHtml(item.feedback)}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Areas to Improve</label>
+            <input name="improvements" value="${escapeHtml(item.improvements || '')}" placeholder="e.g., Communication, Edge cases, Time complexity" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white">Save Session</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveInterview(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const data = {
+        date: fd.get('date'),
+        type: fd.get('type'),
+        company: fd.get('company'),
+        score: Number(fd.get('score')),
+        feedback: fd.get('feedback'),
+        improvements: fd.get('improvements')
+      };
+      if (id) {
+        const idx = state.interviews.findIndex(x => x.id === id);
+        if (idx !== -1) state.interviews[idx] = { ...state.interviews[idx], ...data };
+      } else {
+        state.interviews.push({ id: uid('i'), ...data });
+      }
+      saveState(); closeModal(); renderInterviews(); lucide.createIcons(); showToast('Mock interview saved!');
+    }
+
+    function deleteInterview(id) {
+      state.interviews = state.interviews.filter(x => x.id !== id);
+      saveState(); renderInterviews(); lucide.createIcons(); showToast('Session deleted.');
+    }
+
+    // =========================================================================
+    // 6. APTITUDE PERFORMANCE TRACKING
+    // =========================================================================
+    function renderAptitude() {
+      const cats = APTITUDE_CATEGORIES.map(cat => {
+        const items = state.aptitude.filter(a => a.category === cat);
+        const avg = items.length ? Math.round(items.reduce((s, a) => s + (a.score / Math.max(1, a.total)) * 100, 0) / items.length) : null;
+        return { cat, avg, count: items.length };
+      });
+      const sorted = [...state.aptitude].sort((a, b) => b.date.localeCompare(a.date));
+
+      const html = `
+        <div class="space-y-5 fade-in">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold">Aptitude Performance</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Monitor Quant, Logical, Verbal, and Mixed tests</p>
+            </div>
+            <button onclick="openAptitudeModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Log Aptitude Test
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            ${cats.map(c => `
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+                <div class="text-xs font-medium text-slate-500 dark:text-slate-400">${c.cat}</div>
+                <div class="text-2xl font-extrabold mt-1">${c.avg !== null ? c.avg + '%' : '--'}</div>
+                <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full mt-2 overflow-hidden">
+                  <div class="h-full ${c.avg === null ? 'bg-slate-300 dark:bg-slate-700' : c.avg >= 75 ? 'bg-emerald-500' : 'bg-amber-500'}" style="width:${c.avg ?? 0}%"></div>
+                </div>
+                <div class="text-[11px] text-slate-500 mt-1.5">${c.count} test(s) logged</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th class="px-4 py-3">Date</th>
+                    <th class="px-4 py-3">Category</th>
+                    <th class="px-4 py-3">Score / Total</th>
+                    <th class="px-4 py-3">Accuracy %</th>
+                    <th class="px-4 py-3">Time Taken</th>
+                    <th class="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                  ${sorted.length === 0 ? `
+                    <tr><td colspan="6" class="px-4 py-12 text-center text-slate-400 text-sm">No aptitude tests logged yet. Click "Log Aptitude Test" to begin!</td></tr>
+                  ` : sorted.map(a => `
+                    <tr>
+                      <td class="px-4 py-3 text-xs font-medium">${a.date}</td>
+                      <td class="px-4 py-3 font-medium">${a.category}</td>
+                      <td class="px-4 py-3">${a.score} / ${a.total}</td>
+                      <td class="px-4 py-3"><span class="font-bold ${a.accuracy >= 75 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${a.accuracy}%</span></td>
+                      <td class="px-4 py-3 text-xs text-slate-500">${escapeHtml(a.timeTaken || '-')}</td>
+                      <td class="px-4 py-3 text-right whitespace-nowrap">
+                        <button onclick="openAptitudeModal('${a.id}')" class="p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-indigo-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                        <button onclick="deleteAptitude('${a.id}')" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
+
+    function openAptitudeModal(id = null) {
+      const today = todayISO();
+      const item = id ? state.aptitude.find(x => x.id === id) : { category: 'Quant', date: today, score: '', total: 20, timeTaken: '' };
+      openModal(id ? 'Edit Aptitude Test' : 'Log Aptitude Test', `
+        <form onsubmit="saveAptitude(event, '${id || ''}')" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Category</label>
+              <select name="category" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                ${APTITUDE_CATEGORIES.map(c => `<option ${item.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Date</label>
+              <input name="date" type="date" required value="${item.date}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Score *</label>
+              <input name="score" type="number" min="0" required value="${item.score}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Total Marks *</label>
+              <input name="total" type="number" min="1" required value="${item.total}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Time Taken</label>
+              <input name="timeTaken" value="${escapeHtml(item.timeTaken || '')}" placeholder="e.g., 25 mins" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white">Save Test</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveAptitude(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const score = Number(fd.get('score'));
+      const total = Math.max(1, Number(fd.get('total')));
+      const accuracy = Math.min(100, Math.round((score / total) * 100));
+      const data = { category: fd.get('category'), date: fd.get('date'), score, total, accuracy, timeTaken: fd.get('timeTaken') };
+      if (id) {
+        const idx = state.aptitude.findIndex(x => x.id === id);
+        if (idx !== -1) state.aptitude[idx] = { ...state.aptitude[idx], ...data };
+      } else {
+        state.aptitude.push({ id: uid('a'), ...data });
+      }
+      saveState(); closeModal(); renderAptitude(); lucide.createIcons(); showToast('Aptitude test saved!');
+    }
+
+    function deleteAptitude(id) {
+      state.aptitude = state.aptitude.filter(x => x.id !== id);
+      saveState(); renderAptitude(); lucide.createIcons(); showToast('Test deleted.');
+    }
+
+    // =========================================================================
+    // 7. PERSONAL GOAL SETTING
+    // =========================================================================
+    function renderGoals() {
+      const done = state.goals.filter(g => g.completed).length;
+      const total = state.goals.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+
+      const prioBadge = p => {
+        const m = {
+          High: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
+          Medium: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+          Low: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+        };
+        return `<span class="px-2 py-0.5 rounded-md font-semibold ${m[p] || m.Medium}">${p || 'Medium'}</span>`;
+      };
+
+      const html = `
+        <div class="space-y-5 fade-in">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold">Personal Placement Goals</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">${done} of ${total} goals completed (${pct}%)</p>
+            </div>
+            <button onclick="openGoalModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Add Goal
+            </button>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+            <div class="flex justify-between text-xs font-semibold mb-2">
+              <span>Overall Goal Progress</span>
+              <span>${pct}%</span>
+            </div>
+            <div class="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-500" style="width:${pct}%"></div>
+            </div>
+          </div>
+
+          ${state.goals.length === 0 ? `
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
+              <i data-lucide="target" class="w-8 h-8 text-slate-400 mx-auto mb-2"></i>
+              <div class="text-sm font-semibold">No goals set yet</div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Create personal milestones with target dates and priorities.</p>
+            </div>
+          ` : `
+            <div class="space-y-3">
+              ${state.goals.map(g => `
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex items-center justify-between gap-3">
+                  <label class="flex items-start gap-3 cursor-pointer flex-1">
+                    <input type="checkbox" ${g.completed ? 'checked' : ''} onchange="toggleGoal('${g.id}')" class="mt-0.5 w-4 h-4 accent-emerald-600 rounded" />
+                    <div>
+                      <div class="text-sm font-semibold ${g.completed ? 'line-through text-slate-400' : ''}">${escapeHtml(g.title)}</div>
+                      <div class="flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-medium">${g.category}</span>
+                        ${prioBadge(g.priority)}
+                        <span>Target: ${g.targetDate}</span>
+                      </div>
+                    </div>
+                  </label>
+                  <div class="flex gap-1">
+                    <button onclick="openGoalModal('${g.id}')" class="p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-indigo-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                    <button onclick="deleteGoal('${g.id}')" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
+
+    function openGoalModal(id = null) {
+      const g = id ? state.goals.find(x => x.id === id) : { title: '', category: 'DSA', priority: 'Medium', targetDate: '', completed: false };
+      openModal(id ? 'Edit Placement Goal' : 'Add Placement Goal', `
+        <form onsubmit="saveGoal(event, '${id || ''}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Goal Title *</label>
+            <input name="title" required value="${escapeHtml(g.title)}" placeholder="e.g., Solve 50 Medium Array problems" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Category</label>
+              <select name="category" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                ${['DSA', 'Projects', 'Interviews', 'Aptitude', 'Other'].map(c => `<option ${g.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Priority</label>
+              <select name="priority" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                ${['High', 'Medium', 'Low'].map(p => `<option ${g.priority === p ? 'selected' : ''}>${p}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Target Date *</label>
+              <input name="targetDate" type="date" required value="${g.targetDate}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white">Save Goal</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveGoal(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const data = { title: fd.get('title'), category: fd.get('category'), priority: fd.get('priority'), targetDate: fd.get('targetDate') };
+      if (id) {
+        const idx = state.goals.findIndex(x => x.id === id);
+        if (idx !== -1) state.goals[idx] = { ...state.goals[idx], ...data };
+      } else {
+        state.goals.unshift({ id: uid('g'), ...data, completed: false, completedDate: null });
+      }
+      saveState(); closeModal(); renderGoals(); lucide.createIcons(); showToast('Goal saved!');
+    }
+
+    function toggleGoal(id) {
+      const g = state.goals.find(x => x.id === id);
+      if (g) {
+        g.completed = !g.completed;
+        g.completedDate = g.completed ? todayISO() : null;
+      }
+      saveState(); renderGoals(); lucide.createIcons();
+    }
+
+    function deleteGoal(id) {
+      state.goals = state.goals.filter(x => x.id !== id);
+      saveState(); renderGoals(); lucide.createIcons(); showToast('Goal deleted.');
+    }
+
+    // =========================================================================
+    // 8. STUDENT PROFILE MANAGEMENT
+    // =========================================================================
+    function renderProfile() {
+      const p = state.profile;
+      const initials = (p.name || '').trim()
+        ? p.name.trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase()
+        : '?';
+
+      const html = `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 fade-in">
+          <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
+            <h2 class="text-lg font-bold mb-1">Student Profile</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Update your personal and academic information</p>
+            <form onsubmit="saveProfile(event)" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold mb-1">Full Name *</label>
+                  <input name="name" required value="${escapeHtml(p.name)}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1">Email Address</label>
+                  <input name="email" type="email" value="${escapeHtml(p.email)}" readonly class="w-full px-3 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-500 cursor-not-allowed" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold mb-1">Phone Number</label>
+                  <input name="phone" value="${escapeHtml(p.phone || '')}" placeholder="e.g., +91 98765 43210" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1">Batch / Graduation Year</label>
+                  <input name="batch" value="${escapeHtml(p.batch || '')}" placeholder="e.g., 2027" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-semibold mb-1">College / Institution</label>
+                  <input name="college" value="${escapeHtml(p.college || '')}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1">CGPA</label>
+                  <input name="cgpa" value="${escapeHtml(p.cgpa || '')}" placeholder="e.g., 8.5" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold mb-1">Branch / Department</label>
+                  <input name="branch" value="${escapeHtml(p.branch || '')}" placeholder="e.g., B.E. CSE" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1">Target Role</label>
+                  <input name="targetRole" value="${escapeHtml(p.targetRole || '')}" placeholder="e.g., SDE, Full-Stack Developer" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold mb-1">GitHub URL</label>
+                  <input name="githubUrl" type="url" value="${escapeHtml(p.githubUrl || '')}" placeholder="https://github.com/username" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1">LinkedIn URL</label>
+                  <input name="linkedinUrl" type="url" value="${escapeHtml(p.linkedinUrl || '')}" placeholder="https://linkedin.com/in/username" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">Resume Link (URL)</label>
+                <input name="resumeLink" type="url" value="${escapeHtml(p.resumeLink || '')}" placeholder="https://drive.google.com/..." class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">Bio / Career Summary</label>
+                <textarea name="bio" rows="3" placeholder="Short summary about your skills and placement goals..." class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${escapeHtml(p.bio || '')}</textarea>
+              </div>
+              <div class="flex justify-end">
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">Save Profile</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm h-fit">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Live Profile Preview</div>
+            <div class="flex flex-col items-center text-center">
+              <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-indigo-600 to-emerald-500 text-white text-2xl font-extrabold flex items-center justify-center shadow-md">${initials}</div>
+              <h3 class="text-lg font-bold mt-4">${escapeHtml(p.name || 'Student')}</h3>
+              <p class="text-[11px] text-slate-400">${escapeHtml(p.email || currentUserEmail)}</p>
+              ${p.branch ? `<p class="text-xs font-medium text-indigo-600 dark:text-indigo-400 mt-1">${escapeHtml(p.branch)}</p>` : ''}
+              ${p.college ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${escapeHtml(p.college)}</p>` : ''}
+              <div class="flex flex-wrap justify-center gap-1.5 mt-2">
+                ${p.batch ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800">Batch ${escapeHtml(p.batch)}</span>` : ''}
+                ${p.cgpa ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">CGPA: ${escapeHtml(p.cgpa)}</span>` : ''}
+              </div>
+              ${p.phone ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-2">${escapeHtml(p.phone)}</p>` : ''}
+              ${p.bio ? `<p class="text-xs text-slate-600 dark:text-slate-300 mt-4 leading-relaxed">${escapeHtml(p.bio)}</p>` : ''}
+              <div class="w-full border-t border-slate-100 dark:border-slate-800 mt-5 pt-4 text-left space-y-2">
+                ${p.targetRole ? `
+                  <div class="text-[11px] text-slate-400 uppercase font-semibold">Target Role</div>
+                  <div class="text-xs font-medium">${escapeHtml(p.targetRole)}</div>
+                ` : ''}
+                <div class="flex flex-wrap gap-2 pt-2">
+                  ${p.githubUrl ? `<a href="${escapeHtml(p.githubUrl)}" target="_blank" class="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold hover:bg-slate-200 transition"><i data-lucide="github" class="w-3.5 h-3.5"></i> GitHub</a>` : ''}
+                  ${p.linkedinUrl ? `<a href="${escapeHtml(p.linkedinUrl)}" target="_blank" class="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 text-xs font-semibold hover:bg-sky-100 transition"><i data-lucide="linkedin" class="w-3.5 h-3.5"></i> LinkedIn</a>` : ''}
+                </div>
+                ${p.resumeLink ? `<a href="${escapeHtml(p.resumeLink)}" target="_blank" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-100 transition"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> View Resume</a>` : ''}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
+
+    function saveProfile(e) {
+      e.preventDefault();
+      const updated = Object.fromEntries(new FormData(e.target).entries());
+      state.profile = { ...state.profile, ...updated, email: state.profile.email || currentUserEmail };
+      saveState();
+      renderProfile();
+      lucide.createIcons();
+      showToast('Profile saved!');
+    }
+
+    // =========================================================================
+    // MODALS, EXPORT / IMPORT JSON, CLEAR MY DATA & UTILITIES
+    // =========================================================================
+    function openModal(title, bodyHtml) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = bodyHtml;
+      document.getElementById('modalOverlay').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeModal() {
+      document.getElementById('modalOverlay').classList.add('hidden');
+    }
+
+    function openClearModal() {
+      openModal('Clear All My Data', `
+        <p class="text-sm text-slate-600 dark:text-slate-300 mb-5">
+          Are you sure you want to clear all your recorded tracker data (DSA problems, study planner, projects, skills, mock interviews, aptitude tests, and goals)? Your login account and basic profile will remain intact.
+        </p>
+        <div class="flex justify-end gap-2">
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800">Cancel</button>
+          <button onclick="confirmClearAll()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700">Yes, Clear My Data</button>
+        </div>
+      `);
+    }
+
+    function confirmClearAll() {
+      const preservedProfile = { ...state.profile };
+      state = createEmptyState();
+      state.profile = preservedProfile;
+      saveState();
+      closeModal();
+      renderCurrentTab();
+      showToast('Tracker data cleared. Account kept intact!');
+    }
+
+    function exportDataJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeName = (currentUserEmail || 'user').replace(/[^a-z0-9]/gi, '_');
+      a.download = `placement-backup-${safeName}-${todayISO()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON exported!');
+    }
+
+    function importDataJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (typeof imported !== 'object' || imported === null) throw new Error('Invalid JSON');
+          state = {
+            ...createEmptyState({ email: currentUserEmail }),
+            ...imported,
+            profile: { ...createEmptyState({ email: currentUserEmail }).profile, ...(imported.profile || {}), email: currentUserEmail },
+            dsa: Array.isArray(imported.dsa) ? imported.dsa : [],
+            projects: Array.isArray(imported.projects) ? imported.projects : [],
+            skills: Array.isArray(imported.skills) ? imported.skills : [],
+            interviews: Array.isArray(imported.interviews) ? imported.interviews : [],
+            aptitude: Array.isArray(imported.aptitude) ? imported.aptitude : [],
+            goals: Array.isArray(imported.goals) ? imported.goals : [],
+            studyPlanner: Array.isArray(imported.studyPlanner) ? imported.studyPlanner : []
+          };
+          saveState();
+          renderCurrentTab();
+          showToast('Backup imported successfully!');
+        } catch (err) {
+          showToast('Invalid JSON backup file!');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Bind navigation clicks
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Boot application using the authenticated Supabase session.
+    initTheme();
+    document.getElementById('authView').classList.remove('hidden');
+    document.getElementById('appView').classList.add('hidden');
+    lucide.createIcons();
+    (async function bootSupabaseSession() {
+      try {
+        if (!window.supabase || !window.PLACETRACK_SUPABASE_CONFIG) {
+          throw new Error('Supabase client configuration is missing.');
+        }
+        const { data, error } = await supabaseClient.auth.getSession();
+        if (error) throw error;
+        if (data.session?.user) {
+          await enterApp(data.session.user);
+        }
+      } catch (error) {
+        console.error('Application startup error:', error);
+        showAuthError('Could not connect to the cloud database. Please check the Supabase setup.');
+      }
+    })();
+  </script>
+</body>
+</html>
