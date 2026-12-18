@@ -1,4 +1,4 @@
-# PlaceTrack360
+# PlaceTrack360.
 
 A placement-preparation and progress-tracking workspace for students.
 
