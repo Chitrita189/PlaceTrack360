@@ -302,6 +302,14 @@
             <i data-lucide="download" class="w-3.5 h-3.5"></i>
             <span class="hidden md:inline">Export</span>
           </button>
+          <button id="liveDemoToggleBtn" onclick="toggleLiveDemo()" title="Show or clear temporary randomized demo data" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span id="liveDemoToggleLabel">Demo Data</span>
+          </button>
+          <button onclick="clearWorkspaceToZero()" title="Permanently clear this account's saved workspace" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Reset to Zero</span>
+          </button>
           <button onclick="openClearModal()" title="Clear All My Data" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             <span class="hidden sm:inline">Clear</span>
@@ -633,12 +641,43 @@
       d.goals=Array.from({length:demoInt(3,6)},(_,i)=>({id:'live_g_'+i,title:demoPick(['Complete DSA revision','Revise DBMS and OS','Build portfolio project','Practise aptitude daily','Attend mock interview','Update resume']),category:demoPick(['DSA','Core CS','Projects','Aptitude']),priority:demoPick(['High','Medium','Low']),targetDate:ago(-demoInt(2,20)),completed:Math.random()>.45,completedDate:ago(demoInt(0,12))}));
       d.studyPlanner=Array.from({length:demoInt(4,8)},(_,i)=>({id:'live_sp_'+i,title:demoPick(['Array problem practice','Revise normalization','Operating systems notes','Aptitude practice set','Project development','Mock interview preparation']),subject:demoPick(STUDY_SUBJECTS),priority:demoPick(['High','Medium','Low']),date:ago(demoInt(0,5)),duration:demoPick([30,45,60,90]),status:demoPick(['Completed','Pending','Completed']),timeSlot:demoPick(['Morning','Afternoon','Evening'])}));
       state=d; liveDemoActive=true;
-      document.getElementById('liveDemoBtn')?.classList.add('hidden');
-      document.getElementById('exitLiveDemoBtn')?.classList.remove('hidden');
+      document.getElementById('liveDemoToggleLabel').textContent='Turn Demo Off';
+      document.getElementById('liveDemoToggleBtn').classList.remove('bg-indigo-600','hover:bg-indigo-700');
+      document.getElementById('liveDemoToggleBtn').classList.add('bg-amber-600','hover:bg-amber-700');
       document.getElementById('liveDemoBanner')?.classList.remove('hidden');
       updateSidebarProfile(); updateTopStreakPill(); switchTab('dashboard'); lucide.createIcons();
       showToast('Fresh live demo generated across all modules.');
     }
+    function toggleLiveDemo(){
+      if(liveDemoActive) exitLiveDemo();
+      else generateLiveDemo();
+    }
+
+    async function clearWorkspaceToZero(){
+      if(!currentUserId || !currentUserEmail) return;
+      const confirmed=window.confirm('Permanently delete all saved records in this account and reset every dashboard value to zero? This cannot be undone.');
+      if(!confirmed) return;
+      clearTimeout(cloudSaveTimer);
+      liveDemoActive=false; liveDemoOriginalState=null;
+      state=createEmptyState({email:currentUserEmail});
+      try {
+        localStorage.setItem(userDataKey(currentUserEmail),JSON.stringify(state));
+        const {error}=await supabaseClient.from('user_workspaces').upsert({
+          user_id:currentUserId,workspace:JSON.parse(JSON.stringify(state)),updated_at:new Date().toISOString()
+        },{onConflict:'user_id'});
+        if(error) throw error;
+        document.getElementById('liveDemoToggleLabel').textContent='Demo Data';
+        document.getElementById('liveDemoToggleBtn').classList.remove('bg-amber-600','hover:bg-amber-700');
+        document.getElementById('liveDemoToggleBtn').classList.add('bg-indigo-600','hover:bg-indigo-700');
+        document.getElementById('liveDemoBanner')?.classList.add('hidden');
+        updateSidebarProfile(); updateTopStreakPill(); switchTab('dashboard'); lucide.createIcons();
+        showToast('Your account has been reset to zero.');
+      } catch(err) {
+        console.error('Workspace reset failed:',err);
+        showToast('Could not reset workspace. Please try again.');
+      }
+    }
+
     function exitLiveDemo(){
       if(!liveDemoActive)return;
       // Turning demo mode off deliberately clears the preview and returns to a blank workspace.
@@ -655,8 +694,9 @@
           if(error) console.error('Could not save the blank workspace:',error);
         });
       }
-      document.getElementById('liveDemoBtn')?.classList.remove('hidden');
-      document.getElementById('exitLiveDemoBtn')?.classList.add('hidden');
+      document.getElementById('liveDemoToggleLabel').textContent='Demo Data';
+      document.getElementById('liveDemoToggleBtn').classList.remove('bg-amber-600','hover:bg-amber-700');
+      document.getElementById('liveDemoToggleBtn').classList.add('bg-indigo-600','hover:bg-indigo-700');
       document.getElementById('liveDemoBanner')?.classList.add('hidden');
       updateSidebarProfile(); updateTopStreakPill(); switchTab('dashboard'); lucide.createIcons();
       showToast('Demo data cleared. Your workspace is now empty.');
@@ -950,10 +990,6 @@
 
       const html = `
         <div class="space-y-6 fade-in">
-          <div class="flex justify-end">
-            <button id="liveDemoBtn" onclick="generateLiveDemo()" title="Load generated sample values across all modules" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition"><i data-lucide="sparkles" class="w-4 h-4"></i><span>Demo Data</span></button>
-            <button id="exitLiveDemoBtn" onclick="exitLiveDemo()" class="hidden items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-200 hover:bg-amber-200 transition"><i data-lucide="rotate-ccw" class="w-4 h-4"></i><span>Turn Demo Off</span></button>
-          </div>
           <!-- Welcome Banner -->
           <div class="rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-emerald-500 p-5 sm:p-6 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
