@@ -286,7 +286,7 @@
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button id="liveDemoBtn" onclick="generateLiveDemo()" title="Generate a fresh set of sample values across every module" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-900 hover:bg-indigo-100 transition"><i data-lucide="sparkles" class="w-4 h-4"></i><span>Live Demo</span></button>
+          <button id="liveDemoBtn" onclick="generateLiveDemo()" title="Generate a fresh set of sample values across every module" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-900 hover:bg-indigo-100 transition"><i data-lucide="sparkles" class="w-4 h-4"></i><span>Demo Data</span></button>
           <button id="exitLiveDemoBtn" onclick="exitLiveDemo()" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300"><i data-lucide="rotate-ccw" class="w-4 h-4"></i><span>Exit Demo</span></button>
           <!-- Top Bar Streak Pill -->
           <button onclick="switchTab('streaks-badges')" title="View Streaks & Badges" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900/60 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition">
@@ -643,13 +643,25 @@
     }
     function exitLiveDemo(){
       if(!liveDemoActive)return;
-      state=liveDemoOriginalState||createEmptyState({email:currentUserEmail});
+      // Turning demo mode off deliberately clears the preview and returns to a blank workspace.
+      // This blank state is saved so sample values do not reappear after refresh or sign-in.
+      state=createEmptyState({email:currentUserEmail});
       liveDemoOriginalState=null; liveDemoActive=false;
+      try { localStorage.setItem(userDataKey(currentUserEmail), JSON.stringify(state)); } catch (_) {}
+      clearTimeout(cloudSaveTimer);
+      if (currentUserId) {
+        const emptySnapshot=JSON.parse(JSON.stringify(state));
+        supabaseClient.from('user_workspaces').upsert({
+          user_id:currentUserId, workspace:emptySnapshot, updated_at:new Date().toISOString()
+        }, {onConflict:'user_id'}).then(({error})=>{
+          if(error) console.error('Could not save the blank workspace:',error);
+        });
+      }
       document.getElementById('liveDemoBtn')?.classList.remove('hidden');
       document.getElementById('exitLiveDemoBtn')?.classList.add('hidden');
       document.getElementById('liveDemoBanner')?.classList.add('hidden');
       updateSidebarProfile(); updateTopStreakPill(); switchTab('dashboard'); lucide.createIcons();
-      showToast('Your saved student data has been restored.');
+      showToast('Demo data cleared. Your workspace is now empty.');
     }
 
     // =========================================================================
