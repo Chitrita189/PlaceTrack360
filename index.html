@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PlaceTrack360 – Placement Preparation & Progress Tracking</title>
+  <title>D – Placement Preparation & Progress Tracking Platform</title>
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -22,9 +22,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <!-- Supabase client and app libraries -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./supabase-config.js"></script>
   <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Lucide Icons CDN -->
@@ -70,9 +67,9 @@
     <!-- Brand Header -->
     <div class="flex flex-col items-center text-center mb-6 fade-in">
       <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-emerald-500 flex items-center justify-center text-white font-extrabold text-2xl shadow-md mb-3">
-        D
+        P
       </div>
-      <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">Placement Hub</h1>
+      <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">PlaceTrack360</h1>
       <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
         Your private, clean-slate workspace for campus placement preparation.
       </p>
@@ -169,7 +166,7 @@
     </div>
 
     <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-5 text-center">
-      Multi-user private storage • Each account keeps its own isolated data in this browser.
+      Secure cloud workspace • Your data syncs across devices with your account.
     </p>
   </div>
 
@@ -189,7 +186,7 @@
             D
           </div>
           <div>
-            <div class="font-bold text-sm tracking-tight leading-none">Placement Hub</div>
+            <div class="font-bold text-sm tracking-tight leading-none">PlaceTrack360</div>
             <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Personal Prep Tracker</div>
           </div>
         </div>
@@ -345,14 +342,15 @@
     // =========================================================================
     // STORAGE KEYS & CONSTANTS (MULTI-USER CLEAN SLATE v4)
     // =========================================================================
-    const USERS_KEY = 'placement_tracker_users_v4';
-    const SESSION_KEY = 'placement_tracker_session_v4';
+    const SESSION_KEY = 'placement_tracker_session_v4'; // legacy key; no passwords are stored here
     const DATA_PREFIX = 'placement_tracker_data_v4_';
-    const THEME_KEY = 'd_theme_v4';
     const supabaseClient = window.supabase.createClient(
       window.PLACETRACK_SUPABASE_CONFIG.url,
       window.PLACETRACK_SUPABASE_CONFIG.publishableKey
     );
+    let currentUserId = null;
+    let cloudSaveTimer = null;
+    const THEME_KEY = 'd_theme_v4';
 
     const TOPICS = [
       'Arrays',
@@ -438,116 +436,62 @@
     }
 
     // =========================================================================
-    // AUTHENTICATION HELPERS
+    // SUPABASE AUTHENTICATION & CLOUD WORKSPACE STORAGE
     // =========================================================================
-    let currentUserId = null;
-    let saveTimer = null;
-    let pendingSave = Promise.resolve();
+    function userDataKey(email) { return DATA_PREFIX + email.toLowerCase(); }
 
-    function userDataKey(email) {
-      return DATA_PREFIX + String(email || '').toLowerCase();
-    }
-
-    function loadLocalUserState(email) {
-      try {
-        const raw = localStorage.getItem(userDataKey(email));
-        if (!raw) return createEmptyState({ email });
-        const parsed = JSON.parse(raw);
-        const empty = createEmptyState({ email });
-        return {
-          ...empty,
-          ...parsed,
-          profile: { ...empty.profile, ...(parsed.profile || {}), email },
-          studyPlanner: Array.isArray(parsed.studyPlanner) ? parsed.studyPlanner : []
-        };
-      } catch (e) {
-        console.warn('Could not read the legacy local workspace.', e);
-        return createEmptyState({ email });
-      }
-    }
-
-    async function loadUserState(user) {
-      const email = user.email || '';
-      const localState = loadLocalUserState(email);
-      const { data, error } = await supabaseClient
-        .from('user_workspaces')
-        .select('workspace')
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      if (error) throw error;
-      if (data && data.workspace) {
-        const cloud = data.workspace;
-        const empty = createEmptyState({
-          name: user.user_metadata?.name || '',
-          email,
-          college: user.user_metadata?.college || '',
-          branch: user.user_metadata?.branch || '',
-          batch: user.user_metadata?.batch || ''
-        });
-        const merged = {
-          ...empty,
-          ...cloud,
-          profile: { ...empty.profile, ...(cloud.profile || {}), email },
-          studyPlanner: Array.isArray(cloud.studyPlanner) ? cloud.studyPlanner : []
-        };
-        localStorage.setItem(userDataKey(email), JSON.stringify(merged));
-        return merged;
-      }
-
-      // One-time migration: if this browser has an older local workspace, copy it to the cloud.
-      const migrated = {
-        ...localState,
-        profile: {
-          ...localState.profile,
-          name: localState.profile.name || user.user_metadata?.name || '',
-          email,
-          college: localState.profile.college || user.user_metadata?.college || '',
-          branch: localState.profile.branch || user.user_metadata?.branch || '',
-          batch: localState.profile.batch || user.user_metadata?.batch || ''
-        }
+    function normalizeWorkspace(parsed, email) {
+      const empty = createEmptyState({ email });
+      return {
+        ...empty, ...(parsed || {}),
+        profile: { ...empty.profile, ...((parsed || {}).profile || {}), email },
+        dsa: Array.isArray(parsed?.dsa) ? parsed.dsa : [],
+        projects: Array.isArray(parsed?.projects) ? parsed.projects : [],
+        skills: Array.isArray(parsed?.skills) ? parsed.skills : [],
+        interviews: Array.isArray(parsed?.interviews) ? parsed.interviews : [],
+        aptitude: Array.isArray(parsed?.aptitude) ? parsed.aptitude : [],
+        goals: Array.isArray(parsed?.goals) ? parsed.goals : [],
+        studyPlanner: Array.isArray(parsed?.studyPlanner) ? parsed.studyPlanner : []
       };
-      const { error: insertError } = await supabaseClient
-        .from('user_workspaces')
-        .upsert({ user_id: user.id, workspace: migrated, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-      if (insertError) throw insertError;
-      localStorage.setItem(userDataKey(email), JSON.stringify(migrated));
-      return migrated;
     }
 
-    async function persistStateNow(snapshot) {
-      if (!currentUserId || !snapshot) return;
-      const { error } = await supabaseClient
-        .from('user_workspaces')
-        .upsert({
-          user_id: currentUserId,
-          workspace: snapshot,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'user_id' });
+    async function loadCloudWorkspace(user) {
+      const { data, error } = await supabaseClient
+        .from('user_workspaces').select('workspace').eq('user_id', user.id).maybeSingle();
+      if (error) throw error;
+      if (data?.workspace) return normalizeWorkspace(data.workspace, user.email);
+
+      // One-time migration of this browser's existing workspace, if present.
+      let legacy = null;
+      try { legacy = JSON.parse(localStorage.getItem(userDataKey(user.email)) || 'null'); } catch (_) {}
+      const initial = normalizeWorkspace(legacy || {}, user.email);
+      const { error: insertError } = await supabaseClient.from('user_workspaces').upsert({
+        user_id: user.id, workspace: initial, updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
+      if (insertError) throw insertError;
+      return initial;
+    }
+
+    async function persistCloudWorkspace() {
+      if (!currentUserId || !state) return;
+      const snapshot = JSON.parse(JSON.stringify(state));
+      const { error } = await supabaseClient.from('user_workspaces').upsert({
+        user_id: currentUserId, workspace: snapshot, updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
       if (error) {
         console.error('Cloud save failed:', error);
-        showToast('Cloud sync failed. Check your connection and try again.');
-        throw error;
+        showToast('Cloud save failed. Check your connection and try again.');
       }
     }
 
     function saveState() {
       if (!currentUserEmail || !state) return;
-      try {
-        localStorage.setItem(userDataKey(currentUserEmail), JSON.stringify(state));
-        updateSidebarProfile();
-        updateTopStreakPill();
-        if (saveTimer) clearTimeout(saveTimer);
-        const snapshot = JSON.parse(JSON.stringify(state));
-        saveTimer = setTimeout(() => {
-          pendingSave = pendingSave.then(() => persistStateNow(snapshot)).catch(err => {
-            console.error('Workspace sync error:', err);
-          });
-        }, 500);
-      } catch (e) {
-        console.error(e);
-        showToast('Could not save your changes locally.');
-      }
+      try { localStorage.setItem(userDataKey(currentUserEmail), JSON.stringify(state)); }
+      catch (e) { showToast('Local cache is full.'); }
+      updateSidebarProfile();
+      updateTopStreakPill();
+      clearTimeout(cloudSaveTimer);
+      cloudSaveTimer = setTimeout(() => persistCloudWorkspace(), 500);
     }
 
     function switchAuthTab(tab) {
@@ -555,12 +499,10 @@
       const isLogin = tab === 'login';
       document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
       document.getElementById('registerForm').classList.toggle('hidden', isLogin);
-
       const loginBtn = document.getElementById('authTabLogin');
       const regBtn = document.getElementById('authTabRegister');
       const activeCls = ['bg-white', 'dark:bg-slate-900', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-sm'];
       const inactiveCls = ['text-slate-500', 'dark:text-slate-400'];
-
       if (isLogin) {
         loginBtn.classList.add(...activeCls); loginBtn.classList.remove(...inactiveCls);
         regBtn.classList.remove(...activeCls); regBtn.classList.add(...inactiveCls);
@@ -572,15 +514,11 @@
     }
 
     function showAuthError(msg) {
-      const box = document.getElementById('authError');
       document.getElementById('authErrorText').textContent = msg;
-      box.classList.remove('hidden');
+      document.getElementById('authError').classList.remove('hidden');
       lucide.createIcons();
     }
-
-    function hideAuthError() {
-      document.getElementById('authError').classList.add('hidden');
-    }
+    function hideAuthError() { document.getElementById('authError').classList.add('hidden'); }
 
     function togglePasswordVisibility(inputId, btn) {
       const input = document.getElementById(inputId);
@@ -591,8 +529,7 @@
     }
 
     async function handleRegister(e) {
-      e.preventDefault();
-      hideAuthError();
+      e.preventDefault(); hideAuthError();
       const fd = new FormData(e.target);
       const name = (fd.get('name') || '').trim();
       const email = (fd.get('email') || '').trim().toLowerCase();
@@ -601,74 +538,62 @@
       const college = (fd.get('college') || '').trim();
       const branch = (fd.get('branch') || '').trim();
       const batch = (fd.get('batch') || '').trim();
-
       if (!name || !email || !password) return showAuthError('Please fill in all required fields.');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showAuthError('Please enter a valid email address.');
-      if (password.length < 8) return showAuthError('Password must be at least 8 characters long.');
       if (password !== confirmPassword) return showAuthError('Passwords do not match.');
-
-      const { data, error } = await supabaseClient.auth.signUp({
-        email,
-        password,
-        options: { data: { name, college, branch, batch } }
-      });
-      if (error) return showAuthError(error.message);
-      e.target.reset();
-      if (data.session && data.user) {
-        await enterApp(data.user);
-        showToast(`Welcome, ${name}! Your cloud workspace is ready.`);
-      } else {
-        showAuthError('Registration successful. Check your email to confirm your account, then log in.');
-        switchAuthTab('login');
-      }
+      try {
+        const { data, error } = await supabaseClient.auth.signUp({
+          email, password,
+          options: { data: { name, college, branch, batch } }
+        });
+        if (error) throw error;
+        e.target.reset();
+        if (data.session && data.user) {
+          await enterApp(data.user);
+          showToast(`Welcome, ${name}! Your cloud workspace is ready.`);
+        } else {
+          showAuthError('Account created. Check your email to confirm your account, then sign in.');
+          switchAuthTab('login');
+        }
+      } catch (err) { showAuthError(err.message || 'Registration failed. Please try again.'); }
     }
 
     async function handleLogin(e) {
-      e.preventDefault();
-      hideAuthError();
+      e.preventDefault(); hideAuthError();
       const fd = new FormData(e.target);
       const email = (fd.get('email') || '').trim().toLowerCase();
       const password = fd.get('password') || '';
-      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-      if (error) return showAuthError('Unable to sign in: ' + error.message);
-      e.target.reset();
       try {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        e.target.reset();
         await enterApp(data.user);
         showToast(`Welcome back, ${data.user.user_metadata?.name || email}!`);
-      } catch (loadError) {
-        console.error(loadError);
-        showAuthError('Signed in, but your workspace could not be loaded. Check the database setup and try again.');
-      }
+      } catch (err) { showAuthError(err.message || 'Login failed. Please try again.'); }
     }
 
     async function enterApp(user) {
       currentUserId = user.id;
       currentUserEmail = (user.email || '').toLowerCase();
-      state = await loadUserState(user);
+      try { state = await loadCloudWorkspace(user); }
+      catch (err) {
+        console.error('Workspace load failed:', err);
+        showAuthError('Signed in, but workspace loading failed: ' + err.message);
+        return;
+      }
+      localStorage.setItem(userDataKey(currentUserEmail), JSON.stringify(state));
       document.getElementById('authView').classList.add('hidden');
       document.getElementById('appView').classList.remove('hidden');
-      updateSidebarProfile();
-      updateTopStreakPill();
-      switchTab('dashboard');
+      updateSidebarProfile(); updateTopStreakPill(); switchTab('dashboard');
     }
 
     async function logout() {
-      if (saveTimer) {
-        clearTimeout(saveTimer);
-        saveTimer = null;
-        try { await persistStateNow(state); } catch (e) { console.error(e); }
-      }
-      await pendingSave;
-      destroyCharts();
-      const { error } = await supabaseClient.auth.signOut();
-      if (error) console.error('Sign out error:', error);
-      currentUserEmail = null;
-      currentUserId = null;
-      state = null;
+      clearTimeout(cloudSaveTimer);
+      await persistCloudWorkspace();
+      await supabaseClient.auth.signOut();
+      destroyCharts(); currentUserEmail = null; currentUserId = null; state = null;
       document.getElementById('appView').classList.add('hidden');
       document.getElementById('authView').classList.remove('hidden');
-      switchAuthTab('login');
-      showToast('Logged out. Your cloud workspace is saved.');
+      switchAuthTab('login'); showToast('Logged out safely. Your cloud data is preserved.');
     }
 
     function uid(prefix) {
@@ -2823,24 +2748,21 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // Boot application using the authenticated Supabase session.
+    // Boot application using the Supabase-managed session (never local passwords).
     initTheme();
-    document.getElementById('authView').classList.remove('hidden');
-    document.getElementById('appView').classList.add('hidden');
-    lucide.createIcons();
-    (async function bootSupabaseSession() {
+    (async function boot() {
       try {
-        if (!window.supabase || !window.PLACETRACK_SUPABASE_CONFIG) {
-          throw new Error('Supabase client configuration is missing.');
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (session?.user) await enterApp(session.user);
+        else {
+          document.getElementById('authView').classList.remove('hidden');
+          document.getElementById('appView').classList.add('hidden');
+          lucide.createIcons();
         }
-        const { data, error } = await supabaseClient.auth.getSession();
-        if (error) throw error;
-        if (data.session?.user) {
-          await enterApp(data.session.user);
-        }
-      } catch (error) {
-        console.error('Application startup error:', error);
-        showAuthError('Could not connect to the cloud database. Please check the Supabase setup.');
+      } catch (err) {
+        console.error('App initialization failed:', err);
+        showAuthError('Unable to connect to Supabase. Check your project configuration.');
+        lucide.createIcons();
       }
     })();
   </script>
